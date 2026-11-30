@@ -65,30 +65,89 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
   const logoSize = kit.logoSize ?? 56
   const makoX = kit.logoPlace === 'right' ? 262 : 138
 
+  const fillRule = garment.evenOdd ? 'evenodd' : undefined
+  const id = (name) => `kit-${name}-${uid}`
+
   return (
     <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440" className={className} role="img" aria-label={label ?? `Kit, ${side}`}>
       <defs>
         <clipPath id={clipId}>
-          <path d={body} clipRule={garment.evenOdd ? 'evenodd' : undefined} />
+          <path d={body} clipRule={fillRule} />
         </clipPath>
+        {/* Round body: darker at the sides, light across the chest */}
+        {/* Rounded body: shadow at the sides, light across the chest */}
         <linearGradient id={shadeId} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#000" stopOpacity="0.26" />
-          <stop offset="0.28" stopColor="#fff" stopOpacity="0.08" />
-          <stop offset="0.55" stopColor="#fff" stopOpacity="0.02" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.28" />
+          <stop offset="0" stopColor="#000" stopOpacity="0.34" />
+          <stop offset="0.13" stopColor="#000" stopOpacity="0.08" />
+          <stop offset="0.36" stopColor="#fff" stopOpacity="0.12" />
+          <stop offset="0.56" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="0.86" stopColor="#000" stopOpacity="0.08" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.36" />
         </linearGradient>
+        <linearGradient id={id('drop')} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.08" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.16" />
+        </linearGradient>
+        <linearGradient id={id('collar')} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.25" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.2" />
+        </linearGradient>
+        <filter id={id('rim')} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="3" />
+        </filter>
+        <filter id={id('shadow')} x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000" floodOpacity="0.3" />
+        </filter>
       </defs>
 
-      <g clipPath={`url(#${clipId})`}>
-        <rect width="400" height="440" fill={kit.primary} />
-        <PatternShapes pattern={kit.pattern} color={kit.secondary} mirrored={side === 'back'} uid={uid} />
-        {trims.map((d) => (
-          <path key={d} d={d} fill={kit.trim} />
-        ))}
-        <rect width="400" height="440" fill={`url(#${shadeId})`} />
+      <g filter={`url(#${id('shadow')})`}>
+        {/* Inside of the shirt and the collar behind it, seen through the neck */}
+        {side === 'front' && garment.neck && (
+          <>
+            <path d={garment.neck} fill={kit.primary} />
+            <path d={garment.neck} fill="#000" fillOpacity="0.5" />
+          </>
+        )}
+        {side === 'front' && garment.neckBand && (
+          <>
+            <path d={garment.neckBand} fill={kit.trim} />
+            <path d={garment.neckBand} fill="#000" fillOpacity="0.25" />
+          </>
+        )}
+        <g clipPath={`url(#${clipId})`}>
+          <rect width="400" height="440" fill={kit.primary} />
+          <PatternShapes pattern={kit.pattern} color={kit.secondary} mirrored={side === 'back'} uid={uid} />
+          {trims.map((d) => (
+            <path key={d} d={d} fill={kit.trim} />
+          ))}
+          {/* Sleeves sit slightly in shadow */}
+          {garment.sleeveShade?.map((d, i) => (
+            <path key={`sleeve-${i}`} d={d} fill="#000" fillOpacity="0.09" />
+          ))}
+          <rect width="400" height="440" fill={`url(#${shadeId})`} />
+          <rect width="400" height="440" fill={`url(#${id('drop')})`} />
+          {/* Sewn seams: a dark stitch line with a light edge beside it */}
+          {garment.seams?.map((d) => (
+            <g key={`seam-${d}`} fill="none" strokeLinecap="round">
+              <path d={d} stroke="#000" strokeOpacity="0.16" strokeWidth="5" />
+              <path d={d} stroke="#000" strokeOpacity="0.35" strokeWidth="1.3" />
+              <path d={d} stroke="#fff" strokeOpacity="0.22" strokeWidth="1" transform="translate(2 0)" />
+            </g>
+          ))}
+          {/* A little darker right at the edges */}
+          <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.28" strokeWidth="10" filter={`url(#${id('rim')})`} />
+        </g>
+        {side === 'front' &&
+          garment.collar.map((d) => (
+            <g key={`collar-${d}`}>
+              <path d={d} fill={kit.trim} />
+              <path d={d} fill={`url(#${id('collar')})`} />
+              <path d={d} fill="none" stroke="#000" strokeOpacity="0.25" strokeWidth="1" />
+            </g>
+          ))}
+        <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.25" strokeWidth="1.2" />
       </g>
-      {side === 'front' && garment.collar.map((d) => <path key={`collar-${d}`} d={d} fill={kit.trim} />)}
-      <path d={body} fillRule={garment.evenOdd ? 'evenodd' : undefined} fill="none" stroke="#000" strokeOpacity="0.18" strokeWidth="1.5" />
 
       {layout &&
         (side === 'front' ? (

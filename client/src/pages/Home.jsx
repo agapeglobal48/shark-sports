@@ -242,6 +242,12 @@ function FeatureBanner({ title, text, action, to, art, bleed }) {
 
 // ─── Sport tiles ──────────────────────────────────────────
 
+const SPORT_PHOTOS = {
+  football: '/kits/football-kit.jpg',
+  rugby: '/kits/rugby-kit.jpg',
+  cricket: '/kits/cricket-kit.png',
+}
+
 function SportTiles() {
   const tiles = ['football', 'rugby', 'cricket'].map((slug) => SPORTS.find((s) => s.slug === slug))
   return (
@@ -250,8 +256,13 @@ function SportTiles() {
         {tiles.map((s) => (
           <li key={s.slug}>
             <Link to={kitPath(s.slug)} className="group block">
-              <span className="block overflow-hidden rounded-[22px] bg-[#e3e3e3] px-10 py-6">
-                <KitFace kit={coverKit(s)} className="mx-auto aspect-[400/440] h-44 transition-transform duration-500 ease-out-expo group-hover:scale-105 md:h-52" label={`${s.name} shirt`} />
+              <span className="block aspect-[16/10] overflow-hidden rounded-[22px] bg-white">
+                <img
+                  src={SPORT_PHOTOS[s.slug]}
+                  alt={`${s.name} kit, front and back`}
+                  loading="lazy"
+                  className="h-full w-full object-contain transition-transform duration-500 ease-out-expo group-hover:scale-105"
+                />
               </span>
               <span className="mt-3 block text-center font-bold group-hover:text-blaze">Design {s.name} Kit</span>
             </Link>

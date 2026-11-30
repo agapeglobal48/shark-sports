@@ -2,19 +2,34 @@
 
 // Garment drawings on a 400 × 440 canvas.
 const topBody = (neck) =>
-  `M140 40 C160 ${neck} 240 ${neck} 260 40 L318 62 L388 150 L338 190 L306 150 L306 410 Q200 422 94 410 L94 150 L62 190 L12 150 L82 62 Z`
+  `M150 38 C166 ${neck} 234 ${neck} 250 38 L300 50 C334 60 352 82 364 112 L394 204 L332 230 L312 172 C314 250 316 330 312 412 Q200 428 88 412 C84 330 86 250 88 172 L68 230 L6 204 L36 112 C48 82 66 60 100 50 Z`
 const longBody = (neck) =>
-  `M140 40 C160 ${neck} 240 ${neck} 260 40 L318 62 Q352 96 368 250 L380 392 L336 398 L318 262 L306 170 L306 410 Q200 422 94 410 L94 170 L82 262 L64 398 L20 392 L32 250 Q48 96 82 62 Z`
+  `M150 38 C166 ${neck} 234 ${neck} 250 38 L300 50 C334 60 352 84 362 130 L386 388 L340 398 L318 250 L312 176 C314 250 316 330 312 412 Q200 428 88 412 C84 330 86 250 88 176 L82 250 L60 398 L14 388 L38 130 C48 84 66 60 100 50 Z`
 const vestBody = (neck) =>
   `M130 40 L160 40 C165 ${neck} 235 ${neck} 240 40 L270 40 C272 90 290 130 318 150 L312 410 Q200 422 88 410 L82 150 C110 130 128 90 130 40 Z`
 const SHORTS_BODY = 'M80 60 H320 L362 340 H228 L200 190 L172 340 H38 Z'
 const SOCK_BODY = 'M150 20 H250 V290 C250 318 262 330 300 344 C336 357 348 384 336 410 C328 426 306 428 290 428 L190 428 C162 428 150 404 150 380 Z'
-const CUFFS = ['M12 150 L62 190 L70 180 L21 139 Z', 'M388 150 L338 190 L330 180 L379 139 Z']
-const LONG_CUFFS = ['M20 392 L64 398 L62 416 L18 410 Z', 'M380 392 L336 398 L338 416 L382 410 Z']
-const CREW_FRONT = 'M140 40 C160 72 240 72 260 40 L270 44 C245 88 155 88 130 44 Z'
-const CREW_BACK = 'M140 40 C160 52 240 52 260 40 L270 44 C245 66 155 66 130 44 Z'
+const CUFFS = ['M6 204 L68 230 L72 218 L10 192 Z', 'M394 204 L332 230 L328 218 L390 192 Z']
+const LONG_CUFFS = ['M14 388 L60 398 L62 380 L16 370 Z', 'M386 388 L340 398 L338 380 L384 370 Z']
+const CREW_FRONT = 'M150 38 C166 72 234 72 250 38 L262 42 C244 88 156 88 138 42 Z'
+const CREW_BACK = 'M150 38 C166 50 234 50 250 38 L262 42 C244 66 156 66 138 42 Z'
 const SHORTS_TRIM = ['M80 60 H320 L323 84 H77 Z', 'M41 318 H174 L172 340 H38 Z', 'M226 318 H359 L362 340 H228 Z']
 const VEST_ARMS = ['M130 40 C128 90 110 130 82 150 L92 158 C120 136 140 96 142 40 Z', 'M270 40 C272 90 290 130 318 150 L308 158 C280 136 260 96 258 40 Z']
+
+// Inside of the shirt seen through the neck opening (front view only), and the collar behind it.
+const neckInside = (neck) => `M150 38 C166 ${neck} 234 ${neck} 250 38 C232 26 168 26 150 38 Z`
+const BACK_COLLAR = 'M150 38 C168 26 232 26 250 38 L243 42 C226 33 174 33 157 42 Z'
+// Sleeve seams and the sleeves themselves, shaded a little darker than the body.
+const SHORT_SLEEVE_SEAMS = ['M100 50 Q106 118 88 172', 'M300 50 Q294 118 312 172']
+const LONG_SLEEVE_SEAMS = ['M100 50 Q106 120 88 176', 'M300 50 Q294 120 312 176']
+const SHORT_SLEEVES = [
+  'M100 50 C66 60 48 82 36 112 L6 204 L68 230 L88 172 Q106 118 100 50 Z',
+  'M300 50 C334 60 352 82 364 112 L394 204 L332 230 L312 172 Q294 118 300 50 Z',
+]
+const LONG_SLEEVES = [
+  'M100 50 C66 60 48 84 38 130 L14 388 L60 398 L82 250 L88 176 Q106 120 100 50 Z',
+  'M300 50 C334 60 352 84 362 130 L386 388 L340 398 L318 250 L312 176 Q294 120 300 50 Z',
+]
 
 const TOP_LAYOUT = {
   logoY: 140,
@@ -26,13 +41,17 @@ const TOP_LAYOUT = {
   backUpperY: 82,
   backLowerY: 372,
   sleeves: [
-    [50, 128],
-    [350, 128],
+    [56, 158],
+    [344, 158],
   ],
 }
 
 export const GARMENTS = {
   shirt: {
+    sleeveShade: SHORT_SLEEVES,
+    neckBand: BACK_COLLAR,
+    neck: neckInside(72),
+    seams: SHORT_SLEEVE_SEAMS,
     front: topBody(72),
     back: topBody(52),
     trimFront: [CREW_FRONT, ...CUFFS],
@@ -41,6 +60,10 @@ export const GARMENTS = {
     layout: TOP_LAYOUT,
   },
   longSleeve: {
+    sleeveShade: LONG_SLEEVES,
+    neckBand: BACK_COLLAR,
+    neck: neckInside(72),
+    seams: LONG_SLEEVE_SEAMS,
     front: longBody(72),
     back: longBody(52),
     trimFront: [CREW_FRONT, ...LONG_CUFFS],
@@ -49,12 +72,15 @@ export const GARMENTS = {
     layout: {
       ...TOP_LAYOUT,
       sleeves: [
-        [52, 200],
-        [348, 200],
+        [58, 200],
+        [342, 200],
       ],
     },
   },
   rugby: {
+    sleeveShade: SHORT_SLEEVES,
+    neck: neckInside(88),
+    seams: SHORT_SLEEVE_SEAMS,
     front: topBody(88),
     back: topBody(52),
     trimFront: ['M132 42 L196 116 L150 130 L112 54 Z', 'M268 42 L204 116 L250 130 L288 54 Z', 'M192 104 H208 V182 H192 Z', ...CUFFS],
@@ -63,6 +89,9 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 165, sponsorY: 230 },
   },
   polo: {
+    sleeveShade: SHORT_SLEEVES,
+    neck: neckInside(88),
+    seams: SHORT_SLEEVE_SEAMS,
     front: topBody(88),
     back: topBody(52),
     trimFront: ['M140 40 L196 104 L160 116 L122 50 Z', 'M260 40 L204 104 L240 116 L278 50 Z', 'M193 96 H207 V170 H193 Z', ...CUFFS],
@@ -71,6 +100,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 160, sponsorY: 230 },
   },
   vest: {
+    neck: 'M160 40 C165 95 235 95 240 40 C225 33 175 33 160 40 Z',
     front: vestBody(95),
     back: vestBody(72),
     trimFront: ['M160 40 C165 95 235 95 240 40 L250 40 C246 112 154 112 150 40 Z', ...VEST_ARMS],
@@ -79,6 +109,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 165, sponsorY: 232, numberY: 310, nameY: 145, backNumberY: 280, backUpperY: 112, sleeves: null },
   },
   shorts: {
+    seams: ['M200 84 V188', 'M84 84 L72 318', 'M316 84 L328 318'],
     front: SHORTS_BODY,
     back: SHORTS_BODY,
     trimFront: SHORTS_TRIM,
@@ -87,6 +118,7 @@ export const GARMENTS = {
     layout: { logoY: 125, logoX: { left: 262, center: 262, right: 138 }, numberY: 290, numberX: 112, initials: [288, 295], backNumberY: 215, sleeves: null, small: true },
   },
   socks: {
+    seams: ['M150 300 C190 312 236 320 262 330'],
     front: SOCK_BODY,
     back: SOCK_BODY,
     trimFront: ['M150 20 H250 V66 H150 Z', 'M150 78 H250 V92 H150 Z'],
@@ -96,14 +128,17 @@ export const GARMENTS = {
   },
   // Accessories and extra items. They take colours and designs but no print.
   quarterZip: {
+    sleeveShade: LONG_SLEEVES,
+    seams: LONG_SLEEVE_SEAMS,
     front: longBody(60),
     back: longBody(52),
     trimFront: ['M138 22 C160 34 240 34 262 22 L262 42 C240 64 160 64 138 42 Z', 'M197 50 H203 V200 H197 Z', ...LONG_CUFFS],
     trimBack: ['M138 22 C160 34 240 34 262 22 L262 42 C240 60 160 60 138 42 Z', ...LONG_CUFFS],
     collar: ['M138 22 C160 34 240 34 262 22 L262 42 C240 64 160 64 138 42 Z', 'M197 50 H203 V200 H197 Z'],
-    layout: { ...TOP_LAYOUT, sponsorY: 240, sleeves: [[52, 200], [348, 200]] },
+    layout: { ...TOP_LAYOUT, sponsorY: 240, sleeves: [[58, 200], [342, 200]] },
   },
   leggings: {
+    seams: ['M200 60 V150', 'M110 120 L104 398', 'M290 120 L296 398'],
     front: 'M120 30 H280 L292 120 L300 420 H226 L208 170 L200 150 L192 170 L174 420 H100 L108 120 Z',
     back: 'M120 30 H280 L292 120 L300 420 H226 L208 170 L200 150 L192 170 L174 420 H100 L108 120 Z',
     trimFront: ['M120 30 H280 L283 60 H117 Z', 'M100 398 H174 V420 H100 Z', 'M226 398 H300 V420 H226 Z'],

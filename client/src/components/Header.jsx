@@ -10,6 +10,9 @@ import { cx } from '../lib/format.js'
 import SearchOverlay from './SearchOverlay.jsx'
 import { useSite } from '../context/SiteContext.jsx'
 import { KIT_MENU, findSport, kitPath } from '../kitbuilder/data.js'
+import { MENU_ACCESSORIES, MENU_AUDIENCES, MENU_SPORTS, shopSearchPath, shopSportPath } from '../content/productMenu.js'
+import { useApi } from '../hooks/useApi.js'
+import { api } from '../api/client.js'
 
 const EASE = [0.16, 1, 0.3, 1]
 const NAV_LINK = 'whitespace-nowrap py-2 text-[15px] text-bone transition-colors hover:text-blaze aria-[current=page]:font-semibold'
@@ -29,7 +32,7 @@ function useMenuLinks() {
 }
 
 export default function Header() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const menuLinks = useMenuLinks()
   const { announcement } = useSite()
   const { categories } = useCatalog()
@@ -40,9 +43,9 @@ export default function Header() {
   const [searchOpen, setSearchOpen] = useState(false)
 
   // Close the menus when the page changes.
-  const [lastPath, setLastPath] = useState(pathname)
-  if (lastPath !== pathname) {
-    setLastPath(pathname)
+  const [lastPath, setLastPath] = useState(pathname + search)
+  if (lastPath !== pathname + search) {
+    setLastPath(pathname + search)
     setMenuOpen(false)
     setShopOpen(false)
     setKitOpen(false)
@@ -61,7 +64,7 @@ export default function Header() {
           </Link>
 
           <nav className="hidden h-full items-center justify-center self-stretch gap-7 lg:flex xl:gap-10" aria-label="Main">
-            <ShopDropdown categories={categories} open={shopOpen} setOpen={setShopOpen} />
+            <ShopDropdown open={shopOpen} setOpen={setShopOpen} />
             <KitMenu categories={categories} open={kitOpen} setOpen={setKitOpen} />
             {menuLinks.map((l) => (
               <NavLink key={l.to} to={l.to} className={NAV_LINK}>
@@ -138,38 +141,66 @@ function CartButton() {
   )
 }
 
-function ShopDropdown({ categories, open, setOpen }) {
+function ShopDropdown({ open, setOpen }) {
+  const { pathname } = useLocation()
+  const active = pathname.startsWith('/shop') || pathname.startsWith('/product')
+  const { data: sports } = useApi(api.sports, 'sports')
+  const columns = [
+    { title: 'Sports', links: MENU_SPORTS.map((name) => ({ to: shopSportPath(name, sports ?? []), label: name })) },
+    ...MENU_AUDIENCES.map((g) => ({
+      title: g.title,
+      links: g.items.map((i) => ({ to: shopSearchPath({ search: i.search, audience: g.audience }), label: i.label })),
+    })),
+    { title: 'Accessories', links: MENU_ACCESSORIES.map((i) => ({ to: shopSearchPath(i), label: i.label })) },
+  ]
   return (
     <div
-      className="relative"
+      className="flex h-full items-center"
       onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
     >
-      <button type="button" onClick={() => setOpen((o) => !o)} className={cx(NAV_LINK, 'flex items-center gap-1')} aria-expanded={open} aria-haspopup="true">
-        Products
-        <ChevronDown size={15} className={cx('transition-transform duration-300', open && 'rotate-180')} />
-      </button>
+      <span className="relative flex h-full items-center gap-0.5">
+        <Link to="/shop" className={cx(NAV_LINK, active && 'font-semibold')} aria-current={active ? 'page' : undefined}>
+          Products
+        </Link>
+        <button type="button" onClick={() => setOpen((o) => !o)} className="grid h-8 w-6 place-items-center text-bone" aria-expanded={open} aria-haspopup="true" aria-label="Show the Products menu">
+          <ChevronDown size={15} className={cx('transition-transform duration-300', open && 'rotate-180')} />
+        </button>
+        {/* Bar under the menu name while the menu is open */}
+        <span className={cx('absolute inset-x-0 bottom-0 h-1 bg-bone transition-opacity', open ? 'opacity-100' : 'opacity-0')} aria-hidden />
+      </span>
 
       <AnimatePresence>
         {open && (
           <motion.div
-            className="absolute left-1/2 top-full w-60 -translate-x-1/2 pt-3"
-            initial={{ opacity: 0, y: 8 }}
+            className="absolute inset-x-0 top-full border-t border-line bg-ink shadow-[0_18px_30px_rgba(0,0,0,0.08)]"
+            initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
           >
-            <div className="overflow-hidden rounded-2xl border border-line bg-ink py-2 shadow-xl">
-              <Link to="/shop" className="block px-5 py-2.5 text-sm font-bold hover:bg-coal">
-                Shop all
-              </Link>
-              {categories.map((c) => (
-                <Link key={c.slug} to={`/shop/${c.slug}`} className="block px-5 py-2.5 text-sm text-bone/85 hover:bg-coal hover:text-bone">
-                  {c.name}
-                </Link>
+            <div className="mx-auto grid max-w-6xl grid-cols-5 gap-8 px-10 py-10">
+              {columns.map((col) => (
+                <div key={col.title}>
+                  <p className="mb-5 font-bold">{col.title}</p>
+                  <ul className="space-y-2.5">
+                    {col.links.map((l) => (
+                      <li key={l.label}>
+                        <Link to={l.to} className="text-[15px] text-bone/85 hover:text-blaze hover:underline">
+                          {l.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
+            </div>
+            <div className="border-t border-line">
+              <Link to="/shop" className="container-x flex h-12 items-center justify-center gap-2 text-sm font-semibold hover:text-blaze">
+                Shop all products <ArrowRight size={14} />
+              </Link>
             </div>
           </motion.div>
         )}
@@ -197,6 +228,22 @@ function MobileMenu({ open, categories, user }) {
                 {l.label}
                 <ArrowRight size={18} className="text-mute" />
               </NavLink>
+            ))}
+            {[
+              { title: 'Sports', links: MENU_SPORTS.map((name) => ({ to: shopSportPath(name), label: name })) },
+              ...MENU_AUDIENCES.map((g) => ({ title: g.title, links: g.items.map((i) => ({ to: shopSearchPath({ search: i.search, audience: g.audience }), label: i.label })) })),
+              { title: 'Accessories', links: MENU_ACCESSORIES.map((i) => ({ to: shopSearchPath(i), label: i.label })) },
+            ].map((group) => (
+              <div key={group.title} className="mt-6">
+                <p className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Products · {group.title}</p>
+                <div className="flex flex-wrap gap-2">
+                  {group.links.map((l) => (
+                    <Link key={l.label} to={l.to} className="rounded-full border border-line px-4 py-2 text-sm font-semibold hover:border-bone">
+                      {l.label}
+                    </Link>
+                  ))}
+                </div>
+              </div>
             ))}
             {KIT_MENU.map((group) => (
               <div key={group.title} className="mt-6">
