@@ -11,7 +11,7 @@ const GUIDES = [
   { icon: Truck, label: 'Delivery & FAQ', to: '/delivery' },
   { icon: Ruler, label: 'Size guide', to: '/size-guide' },
   { icon: Droplets, label: 'Washing instructions', to: '/care' },
-  { icon: Palette, label: 'Kit Designer', to: '/kit-designer' },
+  { icon: Palette, label: 'Kit Builder', to: '/kit-builder' },
   { icon: Users, label: 'Club shops', to: '/club-shop' },
 ]
 

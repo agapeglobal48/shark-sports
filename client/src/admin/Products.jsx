@@ -108,9 +108,12 @@ export default function Products() {
           ))}
         </Select>
         <Select value={query.status} onChange={(e) => update({ status: e.target.value === 'all' ? '' : e.target.value })} aria-label="Status">
-          <option value="all">Live + hidden</option>
-          <option value="active">Live only</option>
-          <option value="inactive">Hidden only</option>
+          <option value="all">All statuses</option>
+          <option value="live">Live in store</option>
+          <option value="draft">Draft</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="published">Published</option>
+          <option value="archived">Archived</option>
         </Select>
         <Select value={query.sort} onChange={(e) => update({ sort: e.target.value === 'newest' ? '' : e.target.value })} aria-label="Sort">
           <option value="newest">Newest</option>
@@ -172,13 +175,19 @@ export default function Products() {
                     <StockPill stock={p.totalStock} />
                   </td>
                   <td className="md:px-4 md:py-3">
-                    <button
-                      onClick={() => quickUpdate(p, { isActive: !p.isActive }, p.isActive ? 'Hidden from the store' : 'Now live in the store')}
-                      title={p.isActive ? 'Click to hide' : 'Click to make live'}
-                      className="transition-transform active:scale-95"
-                    >
-                      <StatusPill active={p.isActive} />
-                    </button>
+                    {p.status === 'PUBLISHED' || p.status === 'DRAFT' ? (
+                      <button
+                        onClick={() => quickUpdate(p, { status: p.status === 'PUBLISHED' ? 'DRAFT' : 'PUBLISHED' }, p.status === 'PUBLISHED' ? 'Moved to draft' : 'Published')}
+                        title={p.status === 'PUBLISHED' ? 'Click to move to draft' : 'Click to publish'}
+                        className="transition-transform active:scale-95"
+                      >
+                        <StatusPill status={p.status} />
+                      </button>
+                    ) : (
+                      <span title={p.status === 'SCHEDULED' && p.publishAt ? `Goes live ${new Date(p.publishAt).toLocaleString('en-GB')}` : 'Change on the product page'}>
+                        <StatusPill status={p.status} />
+                      </span>
+                    )}
                   </td>
                   <td className="ml-auto md:px-4 md:py-3">
                     <div className="flex justify-end gap-1">

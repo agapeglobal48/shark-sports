@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Check, Copy, ExternalLink, PackageCheck, Search, Truck, Undo2, XCircle } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, PackageCheck, Search, XCircle } from 'lucide-react'
 import { adminApi } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { cldImage, cx, formatPrice } from '../lib/format.js'
 import { ORDER_STATUS, dateTimeFmt } from '../lib/orderStatus.js'
 import ImagePlaceholder from '../components/ImagePlaceholder.jsx'
 import { Button, Card, EmptyState, Input, PageHeader, Spinner, useToast } from './ui.jsx'
+import OrderOps from './OrderOps.jsx'
 
 const TABS = [
   { value: 'open', label: 'To pack' },
@@ -148,10 +149,9 @@ export default function Orders() {
 
 // ─── One order ───────────────────────────────────────────
 
+// Sending is recorded with "Record shipment" below, which also emails the customer.
 const NEXT_STEP = {
   PAID: { status: 'PROCESSING', label: 'Start packing', icon: PackageCheck },
-  PROCESSING: { status: 'SHIPPED', label: 'Mark as shipped', icon: Truck },
-  SHIPPED: { status: 'DELIVERED', label: 'Mark as delivered', icon: Check },
 }
 
 export function OrderDetail() {
@@ -185,7 +185,7 @@ export function OrderDetail() {
   if (loading && !order) return <Spinner />
 
   const next = NEXT_STEP[order.status]
-  const paid = Boolean(order.paidAt)
+  const paid = Boolean(order.paidAt) || order.channel === 'B2B'
   const canClose = paid && !['CANCELLED', 'REFUNDED'].includes(order.status)
   const address = [order.shipFullName, order.shipLine1, order.shipLine2, order.shipCity, order.shipCounty, order.shipPostcode, order.shipCountry === 'GB' ? 'United Kingdom' : order.shipCountry]
     .filter(Boolean)
@@ -199,7 +199,14 @@ export function OrderDetail() {
       <PageHeader
         title={order.orderNumber}
         subtitle={`${paid ? 'Paid' : 'Started'} ${dateTimeFmt.format(new Date(order.paidAt ?? order.createdAt))}`}
-        actions={<StatusBadge status={order.status} />}
+        actions={
+          <span className="flex flex-wrap gap-2">
+            {order.channel === 'B2B' && <span className="rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-sky-300">Club{order.org ? `: ${order.org.name}` : ''}</span>}
+            <StatusBadge status={order.status} />
+            <span className="rounded-full bg-bone/10 px-2.5 py-1 text-[11px] font-bold uppercase">{order.paymentStatus.replace('_', ' ').toLowerCase()}</span>
+            <span className="rounded-full bg-bone/10 px-2.5 py-1 text-[11px] font-bold uppercase">{order.shipmentStatus.replace('_', ' ').toLowerCase()}</span>
+          </span>
+        }
       />
 
       {/* Next step */}
@@ -216,9 +223,6 @@ export function OrderDetail() {
                 <Button variant="ghost" icon={XCircle} onClick={() => setClosing('CANCELLED')}>
                   Cancel order
                 </Button>
-                <Button variant="ghost" icon={Undo2} onClick={() => setClosing('REFUNDED')}>
-                  Mark refunded
-                </Button>
               </>
             )}
           </div>
@@ -227,15 +231,7 @@ export function OrderDetail() {
             <div className="mt-5 rounded-xl border border-red-500/30 bg-red-500/5 p-4">
               <p className="font-bold">{closing === 'CANCELLED' ? 'Cancel this order?' : 'Mark this order as refunded?'}</p>
               <p className="mt-1 text-sm text-mute">
-                This only updates the order here. To give the customer their money back, refund the payment in your{' '}
-                {order.paymentRef ? (
-                  <a href={`https://dashboard.stripe.com/payments/${order.paymentRef}`} target="_blank" rel="noreferrer" className="font-bold text-bone underline">
-                    Stripe dashboard
-                  </a>
-                ) : (
-                  'Stripe dashboard'
-                )}
-                .
+                Cancelling doesn't give the customer their money back. Use Refund below for that.
               </p>
               <label className="mt-3 flex items-center gap-2 text-sm">
                 <input type="checkbox" checked={restock} onChange={(e) => setRestock(e.target.checked)} className="h-4 w-4 accent-[var(--color-blaze)]" />
@@ -288,6 +284,12 @@ export function OrderDetail() {
               <dt className="text-mute">Subtotal</dt>
               <dd>{formatPrice(order.subtotalPence)}</dd>
             </div>
+            {order.discountPence > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-mute">Discount{order.promotionCode && ` (${order.promotionCode})`}</dt>
+                <dd>−{formatPrice(order.discountPence)}</dd>
+              </div>
+            )}
             <div className="flex justify-between">
               <dt className="text-mute">Delivery</dt>
               <dd>{order.shippingPence ? formatPrice(order.shippingPence) : 'Free'}</dd>
@@ -328,6 +330,8 @@ export function OrderDetail() {
           )}
         </div>
       </div>
+
+      <OrderOps order={order} onChange={() => setReload((n) => n + 1)} />
     </>
   )
 }

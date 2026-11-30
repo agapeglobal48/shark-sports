@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ChevronDown, LogOut, Package, ShieldCheck } from 'lucide-react'
+import { Building2, ChevronDown, LogOut, MailCheck, Package, Shirt, ShieldCheck } from 'lucide-react'
 import { api } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { useSeo } from '../hooks/useSeo.js'
@@ -9,11 +9,13 @@ import { useAuth } from '../context/AuthContext.jsx'
 import { cldImage, cx, formatPrice } from '../lib/format.js'
 import { Reveal, SplitLines } from '../components/motion.jsx'
 import ImagePlaceholder from '../components/ImagePlaceholder.jsx'
+import { AddressBook, ReturnsList, Wishlist } from '../components/AccountSections.jsx'
 import { ORDER_STATUS, dateFmt } from '../lib/orderStatus.js'
 
 export default function Account() {
   const { user, ready, isAdmin, logout } = useAuth()
   const navigate = useNavigate()
+  const notice = useLocation().state?.notice
 
   useSeo({ title: 'My account', noindex: true })
 
@@ -27,11 +29,26 @@ export default function Account() {
         <SplitLines lines={['Hey,', <span key="n" className="text-blaze">{user.name.split(' ')[0]}</span>]} />
       </h1>
 
+      {notice && (
+        <p role="status" className="mt-8 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-300">
+          {notice}
+        </p>
+      )}
+
       <div className="mt-14 grid gap-4 md:grid-cols-3">
         <Reveal className="rounded-2xl border border-line bg-coal p-8">
           <p className="text-xs font-bold uppercase tracking-widest text-mute">Details</p>
           <p className="mt-4 text-lg font-bold">{user.name}</p>
           <p className="text-mute">{user.email}</p>
+          <EmailStatus />
+        </Reveal>
+
+        <Reveal delay={0.04} className="rounded-2xl border border-line bg-coal p-8">
+          <p className="text-xs font-bold uppercase tracking-widest text-mute">Emails from us</p>
+          <MarketingToggle />
+          <Link to="/forgot-password" className="mt-5 inline-block text-sm font-bold text-blaze hover:underline">
+            Change my password
+          </Link>
         </Reveal>
 
         {isAdmin && (
@@ -45,7 +62,30 @@ export default function Account() {
         )}
       </div>
 
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
+        <Link to="/account/kit" className="group flex items-start gap-4 rounded-2xl border border-line bg-coal p-6 transition-colors hover:border-blaze">
+          <Shirt className="mt-1 shrink-0 text-blaze" />
+          <span>
+            <span className="block font-bold group-hover:text-blaze">My kit designs</span>
+            <span className="block text-sm text-mute">Designs saved from the Kit Builder, requests you've sent us and their quotes.</span>
+          </span>
+        </Link>
+        <Link to="/business" className="group flex items-start gap-4 rounded-2xl border border-line bg-coal p-6 transition-colors hover:border-blaze">
+          <Building2 className="mt-1 shrink-0 text-blaze" />
+          <span>
+            <span className="block font-bold group-hover:text-blaze">Club account</span>
+            <span className="block text-sm text-mute">For clubs, schools and organisations: teams, bulk orders and quotes.</span>
+          </span>
+        </Link>
+      </div>
+
       <Orders />
+
+      <div className="mt-16 space-y-6">
+        <AddressBook />
+        <Wishlist />
+        <ReturnsList />
+      </div>
 
       <div className="mt-10 flex flex-wrap gap-3">
         <Link to="/shop" className="btn btn-primary">
@@ -63,6 +103,80 @@ export default function Account() {
           </span>
         </button>
       </div>
+    </div>
+  )
+}
+
+function EmailStatus() {
+  const { user } = useAuth()
+  const [state, setState] = useState({ busy: false, message: '' })
+  if (user.emailVerifiedAt) {
+    return (
+      <p className="mt-4 flex items-center gap-2 text-sm text-emerald-300">
+        <MailCheck size={16} /> Email confirmed
+      </p>
+    )
+  }
+  async function resend() {
+    setState({ busy: true, message: '' })
+    try {
+      const { message } = await api.resendVerification()
+      setState({ busy: false, message })
+    } catch (err) {
+      setState({ busy: false, message: err.message })
+    }
+  }
+  return (
+    <div className="mt-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm">
+      <p className="text-amber-200">Please confirm your email using the link we sent you.</p>
+      <button type="button" onClick={resend} disabled={state.busy} className="mt-2 font-bold text-blaze hover:underline disabled:opacity-50">
+        {state.busy ? 'Sending…' : 'Send the link again'}
+      </button>
+      {state.message && (
+        <p role="status" className="mt-1 text-bone/80">
+          {state.message}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function MarketingToggle() {
+  const { user, setUser } = useAuth()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const on = Boolean(user.marketingConsent)
+  async function toggle() {
+    setBusy(true)
+    setError('')
+    try {
+      const { marketingConsent } = await api.updatePreferences({ marketingConsent: !on })
+      setUser((u) => ({ ...u, marketingConsent }))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="mt-4">
+      <label className="flex cursor-pointer items-start gap-3">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          disabled={busy}
+          onClick={toggle}
+          className={cx('relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors', on ? 'bg-blaze' : 'bg-line')}
+        >
+          <span className={cx('absolute top-1 h-4 w-4 rounded-full bg-bone transition-all', on ? 'right-1' : 'left-1')} />
+        </button>
+        <span className="text-sm">
+          <span className="block font-bold">News and offers</span>
+          <span className="text-mute">New kit, offers and club news by email. Order emails are always sent.</span>
+        </span>
+      </label>
+      {error && <p className="mt-2 text-sm text-blaze">{error}</p>}
     </div>
   )
 }
@@ -128,6 +242,9 @@ function Orders() {
                             </li>
                           ))}
                         </ul>
+                        <Link to={`/account/orders/${o.orderNumber}`} className="mt-4 inline-flex text-sm font-bold text-blaze hover:underline">
+                          Order details, tracking, receipt and returns →
+                        </Link>
                         <div className="mt-4 flex flex-wrap justify-between gap-2 border-t border-line pt-4 text-sm text-mute">
                           <span>{o.shipping && `To ${o.shipping.name}, ${o.shipping.postcode}`}</span>
                           <span>

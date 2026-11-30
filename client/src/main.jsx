@@ -7,6 +7,7 @@ import App from './App.jsx'
 import { AuthProvider } from './context/AuthContext.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import { CatalogProvider } from './context/CatalogContext.jsx'
+import { SiteProvider } from './context/SiteContext.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -15,9 +16,11 @@ createRoot(document.getElementById('root')).render(
       <MotionConfig reducedMotion="user">
         <AuthProvider>
           <CatalogProvider>
-            <CartProvider>
-              <App />
-            </CartProvider>
+            <SiteProvider>
+              <CartProvider>
+                <App />
+              </CartProvider>
+            </SiteProvider>
           </CatalogProvider>
         </AuthProvider>
       </MotionConfig>

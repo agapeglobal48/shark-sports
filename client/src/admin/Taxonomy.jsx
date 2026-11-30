@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { ArrowDown, ArrowUp, Check, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { adminApi, api } from '../api/client.js'
 import { useCatalog } from '../context/CatalogContext.jsx'
-import { Button, Card, Input, PageHeader, Spinner, useConfirm, useToast } from './ui.jsx'
+import { Button, Card, Input, PageHeader, Spinner, Toggle, useConfirm, useToast } from './ui.jsx'
 
 export default function Taxonomy() {
   const { allCategories, refresh } = useCatalog()
@@ -31,7 +31,7 @@ export default function Taxonomy() {
 
   return (
     <>
-      <PageHeader title="Categories & brands" subtitle="Categories appear in the store menu in the order shown here." />
+      <PageHeader title="Catalogue groups" subtitle="How products are grouped in the shop. Categories appear in the store menu in the order shown here." />
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Categories">
           <NameList
@@ -61,12 +61,62 @@ export default function Taxonomy() {
             />
           )}
         </Card>
+
+        <GroupCard kind="sports" noun="sport" title="Sports" description="Shoppers can filter by sport, e.g. Football or Rugby." flag="isActive" flagLabel="Shown" />
+        <GroupCard kind="ranges" noun="range" title="Ranges" description="Product lines, e.g. a training range." flag="isActive" flagLabel="Shown" />
+        <GroupCard kind="collections" noun="collection" title="Collections" description="Hand-picked groups, e.g. New season. Shoppers only see published ones." flag="status" flagLabel="Published" />
       </div>
     </>
   )
 }
 
-function NameList({ items, noun, onCreate, onRename, onDelete, deleteMessage, onMove, afterChange }) {
+// Sports, ranges and collections. flag: which field the switch controls.
+function GroupCard({ kind, noun, title, description, flag, flagLabel }) {
+  const toast = useToast()
+  const [items, setItems] = useState(null)
+  const crud = adminApi.taxonomy(kind)
+  const load = () => crud.list().then(setItems).catch((e) => toast(e.message, 'error'))
+  useEffect(() => {
+    load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const isOn = (item) => (flag === 'status' ? item.status === 'PUBLISHED' : item.isActive)
+  async function toggle(item) {
+    try {
+      await crud.update(item.id, flag === 'status' ? { status: isOn(item) ? 'DRAFT' : 'PUBLISHED' } : { isActive: !item.isActive })
+      await load()
+    } catch (err) {
+      toast(err.message, 'error')
+    }
+  }
+  return (
+    <Card title={title} description={description}>
+      {items == null ? (
+        <Spinner />
+      ) : (
+        <NameList
+          items={items}
+          noun={noun}
+          onCreate={(name) => crud.create({ name, sortOrder: items.length })}
+          onRename={(item, name) => crud.update(item.id, { name })}
+          onDelete={(item) => crud.remove(item.id)}
+          deleteMessage={(i) => (i.productCount ? `Remove “${i.name}” from its products first.` : 'This cannot be undone.')}
+          afterChange={load}
+          extra={(item) => (
+            <span title={flagLabel} className="shrink-0">
+              <Toggle checked={isOn(item)} onChange={() => toggle(item)} />
+              <span className="sr-only">
+                {flagLabel}: {item.name}
+              </span>
+            </span>
+          )}
+        />
+      )}
+    </Card>
+  )
+}
+
+function NameList({ items, noun, onCreate, onRename, onDelete, deleteMessage, onMove, afterChange, extra }) {
   const toast = useToast()
   const confirm = useConfirm()
   const [newName, setNewName] = useState('')
@@ -126,6 +176,7 @@ function NameList({ items, noun, onCreate, onRename, onDelete, deleteMessage, on
                   <span className="text-xs text-mute">
                     {item.productCount} product{item.productCount === 1 ? '' : 's'}
                   </span>
+                  {extra?.(item)}
                   {onMove && (
                     <>
                       <Button size="sm" variant="ghost" icon={ArrowUp} disabled={i === 0 || busy} onClick={() => onMove(i, -1)} aria-label="Move up" />
@@ -139,7 +190,7 @@ function NameList({ items, noun, onCreate, onRename, onDelete, deleteMessage, on
             </motion.li>
           ))}
         </AnimatePresence>
-        {items.length === 0 && <li className="py-4 text-sm text-mute">No {noun === 'category' ? 'categories' : 'brands'} yet.</li>}
+        {items.length === 0 && <li className="py-4 text-sm text-mute">None yet.</li>}
       </ul>
 
       <form onSubmit={create} className="mt-4 flex gap-2 border-t border-line pt-4">

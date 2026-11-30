@@ -135,13 +135,13 @@ export const HELP_GROUPS = [
     ],
   },
   {
-    title: 'Kit Designer and custom kit',
+    title: 'Kit Builder and custom kit',
     items: [
       {
-        q: 'How do I use the Kit Designer?',
+        q: 'How do I use the Kit Builder?',
         a: (
           <>
-            Open the <Link to="/kit-designer">Kit Designer</Link>, pick an item, then choose a style and colours. Add your logo, names, numbers and initials, and turn the kit to see the front and back.
+            Open the <Link to="/kit-builder">Kit Builder</Link>, choose your sport, an item, a design and a colourway. Then add your club logo, sponsors, names and numbers, turn the kit to see the front and back, and save it to your Locker Room or send it to us for a quote.
           </>
         ),
       },

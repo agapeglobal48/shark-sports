@@ -177,12 +177,12 @@ export default function Care() {
     >
       <ContactCard text="Questions about washing your kit? Get in touch and we'll help." />
       <section className="mt-12 rounded-3xl border border-line bg-coal p-8 text-center md:p-12">
-        <p className="eyebrow mb-3">Kit Designer</p>
+        <p className="eyebrow mb-3">Kit Builder</p>
         <h2 className="font-display text-4xl uppercase md:text-5xl">
           Design your <span className="text-blaze">next kit</span>
         </h2>
         <p className="mx-auto mt-3 max-w-lg text-bone/75">Choose your style and colours, then add your logo, names, numbers and initials.</p>
-        <Link to="/kit-designer" className="btn btn-primary mt-7">
+        <Link to="/kit-builder" className="btn btn-primary mt-7">
           <span>Design your kit now</span>
           <ArrowRight size={16} />
         </Link>

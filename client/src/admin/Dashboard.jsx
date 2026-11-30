@@ -35,6 +35,8 @@ export default function Dashboard() {
         <p className="text-red-400">{error.message}</p>
       ) : (
         <>
+          <Alerts alerts={data.alerts} />
+
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat icon={PackageCheck} label="Orders to pack" value={data.orders.toFulfil} to="/admin/orders" tone={data.orders.toFulfil ? 'accent' : undefined} />
             <Stat
@@ -167,6 +169,30 @@ function MissingDetails() {
           pages.
         </p>
       </div>
+    </div>
+  )
+}
+
+// Things waiting for someone, linked to where they're handled. Only shows what needs doing.
+function Alerts({ alerts }) {
+  const { can } = useAuth()
+  if (!alerts) return null
+  const items = [
+    [alerts.returnsOpen, 'return request(s) to handle', '/admin/returns', 'returns.manage'],
+    [alerts.enquiriesOpen, 'unanswered message(s)', '/admin/messages', 'support.manage'],
+    [alerts.kitWaiting, 'kit request(s) to review', '/admin/kit-requests', 'kit.review'],
+    [alerts.quotesExpiring, 'quote(s) expiring within 3 days', '/admin/quotes', 'quotes.manage'],
+    [alerts.orgsPending, 'club application(s) waiting', '/admin/clubs', 'b2b.manage'],
+    [alerts.b2bUnpaid, 'club order(s) awaiting payment', '/admin/orders', 'orders.view'],
+  ].filter(([n, , , perm]) => n > 0 && can(perm))
+  if (!items.length) return null
+  return (
+    <div className="mb-6 flex flex-wrap gap-2">
+      {items.map(([n, text, to]) => (
+        <Link key={to + text} to={to} className="inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-400/10 px-4 py-2 text-sm hover:border-amber-300">
+          <AlertTriangle size={15} className="text-amber-300" /> <strong>{n}</strong> {text}
+        </Link>
+      ))}
     </div>
   )
 }

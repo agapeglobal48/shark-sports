@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, Minus, Plus, ShoppingBag } from 'lucide-react'
+import { Check, Minus, Plus, Ruler, ShoppingBag } from 'lucide-react'
 import { api } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { useSeo } from '../hooks/useSeo.js'
@@ -10,6 +10,8 @@ import { cldImage, cldVideo, cx, formatPrice } from '../lib/format.js'
 import { Magnetic, Reveal } from '../components/motion.jsx'
 import ImagePlaceholder from '../components/ImagePlaceholder.jsx'
 import ProductCard from '../components/ProductCard.jsx'
+import { WishlistButton } from '../components/AccountSections.jsx'
+import { useAuth } from '../context/AuthContext.jsx'
 
 const EASE = [0.16, 1, 0.3, 1]
 
@@ -33,6 +35,7 @@ export default function Product() {
 }
 
 function ProductView({ product }) {
+  const { user } = useAuth()
   const [params, setParams] = useSearchParams()
   const { add } = useCart()
 
@@ -69,8 +72,8 @@ function ProductView({ product }) {
 
   const firstImage = [...(color?.media ?? []), ...product.media].find((m) => m.type !== 'VIDEO')?.url
   useSeo({
-    title: product.name,
-    description: product.description?.slice(0, 155) || `${product.name}${product.brand ? ` by ${product.brand.name}` : ''}. ${formatPrice(product.pricePence)} at Mako Sports, UK delivery.`,
+    title: product.metaTitle || product.name,
+    description: product.metaDescription || product.shortDescription || product.description?.slice(0, 155) || `${product.name}${product.brand ? ` by ${product.brand.name}` : ''}. ${formatPrice(product.pricePence)} at Mako Sports, UK delivery.`,
     image: firstImage ? cldImage(firstImage, 1200) : undefined,
     type: 'product',
   })
@@ -254,12 +257,48 @@ function ProductView({ product }) {
                     </AnimatePresence>
                   </button>
                 </Magnetic>
+                <WishlistButton productId={product.id} user={user} />
               </motion.div>
 
-              {product.description && (
-                <motion.div className="mt-10 border-t border-line pt-8" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>
-                  <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-mute">Details</h2>
-                  <p className="whitespace-pre-line leading-relaxed text-bone/85">{product.description}</p>
+              {/* Size guide for this product, or the list of guides */}
+              <p className="mt-4 text-sm">
+                <Link to={product.sizeGuideSlug ? `/size-guide/${product.sizeGuideSlug}` : '/size-guide'} className="inline-flex items-center gap-2 font-bold text-blaze hover:underline">
+                  <Ruler size={15} /> {product.sizeGuideSlug ? 'Size guide for this product' : 'Size guides'}
+                </Link>
+              </p>
+
+              {(product.shortDescription || product.description || product.careInstructions || product.sports?.length > 0) && (
+                <motion.div className="mt-10 space-y-8 border-t border-line pt-8" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.4 }}>
+                  {(product.shortDescription || product.description) && (
+                    <div>
+                      <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-mute">Details</h2>
+                      {product.shortDescription && <p className="mb-3 font-bold leading-relaxed">{product.shortDescription}</p>}
+                      {product.description && <p className="whitespace-pre-line leading-relaxed text-bone/85">{product.description}</p>}
+                    </div>
+                  )}
+                  {product.careInstructions && (
+                    <div>
+                      <h2 className="mb-3 text-sm font-bold uppercase tracking-widest text-mute">Care</h2>
+                      <p className="whitespace-pre-line leading-relaxed text-bone/85">{product.careInstructions}</p>
+                      <Link to="/care" className="mt-2 inline-block text-sm font-bold text-blaze hover:underline">
+                        Washing instructions
+                      </Link>
+                    </div>
+                  )}
+                  {(product.sports?.length > 0 || product.range) && (
+                    <div className="flex flex-wrap gap-2">
+                      {product.sports.map((s) => (
+                        <Link key={s.id} to={`/shop?sport=${s.slug}`} className="rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-bone/80 hover:border-blaze hover:text-blaze">
+                          {s.name}
+                        </Link>
+                      ))}
+                      {product.range && (
+                        <Link to={`/shop?range=${product.range.slug}`} className="rounded-full border border-line px-3 py-1.5 text-xs font-bold uppercase tracking-widest text-bone/80 hover:border-blaze hover:text-blaze">
+                          {product.range.name} range
+                        </Link>
+                      )}
+                    </div>
+                  )}
                 </motion.div>
               )}
             </div>
@@ -376,8 +415,9 @@ function ZoomImage({ src, alt }) {
 }
 
 function Related({ product }) {
-  const { data } = useApi(() => api.products({ category: product.category.slug, limit: 5 }), `related-${product.id}`)
-  const items = (data?.products ?? []).filter((p) => p.id !== product.id).slice(0, 4)
+  // Products sharing a sport, range or category (from the server).
+  const { data } = useApi(() => api.related(product.slug), `related-${product.id}`)
+  const items = data ?? []
   if (!items.length) return null
   return (
     <section className="container-x pt-32">

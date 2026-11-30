@@ -1,23 +1,34 @@
 import { Router } from 'express'
 import { prisma } from '../config/db.js'
-import { requireAdmin } from '../middleware/auth.js'
+import { requireAdmin, requirePermission } from '../middleware/auth.js'
+import { liveProductWhere } from '../utils/visibility.js'
 import orderRoutes from './admin-orders.routes.js'
+import { staffRouter, auditRouter } from './admin-staff.routes.js'
+import { adminCms } from './cms.routes.js'
+import opsRoutes from './admin-ops.routes.js'
+import b2bRoutes from './admin-b2b.routes.js'
+import kitAdminRoutes from './admin-kit.routes.js'
 
 // Mounted at /api/admin — everything here is admin-only.
 const router = Router()
 router.use(requireAdmin)
 router.use('/orders', orderRoutes)
+router.use('/audit', auditRouter)
+router.use('/content', adminCms)
+router.use('/kit', kitAdminRoutes)
+router.use(opsRoutes)
+router.use(b2bRoutes)
 
 const PAID_STATUSES = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED']
 
 export const LOW_STOCK = 5
 
 // GET /api/admin/stats — numbers and stock alerts for the dashboard
-router.get('/stats', async (req, res) => {
+router.get('/stats', requirePermission('dashboard.view'), async (req, res) => {
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const [products, activeProducts, categories, brands, lowStock, outOfStockProducts, toFulfil, revenue, recentOrders] = await Promise.all([
     prisma.product.count(),
-    prisma.product.count({ where: { isActive: true } }),
+    prisma.product.count({ where: liveProductWhere() }),
     prisma.category.count(),
     prisma.brand.count(),
     // Individual sizes running low (but not zero)
@@ -37,7 +48,7 @@ router.get('/stats', async (req, res) => {
       where: { colors: { none: { variants: { some: { stock: { gt: 0 } } } } } },
       orderBy: { updatedAt: 'desc' },
       take: 12,
-      select: { id: true, name: true, isActive: true },
+      select: { id: true, name: true, status: true },
     }),
     // Paid orders waiting to be packed / shipped
     prisma.order.count({ where: { status: { in: ['PAID', 'PROCESSING'] } } }),
@@ -55,7 +66,18 @@ router.get('/stats', async (req, res) => {
     }),
   ])
 
+  const soon = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000)
+  const [returnsOpen, enquiriesOpen, kitWaiting, quotesExpiring, orgsPending, b2bUnpaid] = await Promise.all([
+    prisma.returnRequest.count({ where: { status: { in: ['REQUESTED', 'APPROVED'] } } }),
+    prisma.enquiry.count({ where: { status: 'OPEN' } }),
+    prisma.kitDesign.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
+    prisma.quote.count({ where: { status: 'ISSUED', expiresAt: { gt: new Date(), lte: soon } } }),
+    prisma.organization.count({ where: { status: 'PENDING' } }),
+    prisma.order.count({ where: { channel: 'B2B', paymentStatus: 'UNPAID', status: { not: 'CANCELLED' } } }),
+  ])
+
   res.json({
+    alerts: { returnsOpen, enquiriesOpen, kitWaiting, quotesExpiring, orgsPending, b2bUnpaid },
     counts: { products, activeProducts, hiddenProducts: products - activeProducts, categories, brands },
     orders: {
       toFulfil,
@@ -74,5 +96,9 @@ router.get('/stats', async (req, res) => {
     lowStockThreshold: LOW_STOCK,
   })
 })
+
+
+// Staff and roles (/staff, /roles). Mounted last: it requires staff.manage for everything it receives.
+router.use(staffRouter)
 
 export default router

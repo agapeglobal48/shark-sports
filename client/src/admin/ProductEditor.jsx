@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ExternalLink, Plus, Save, Trash2 } from 'lucide-react'
 import { adminApi, api } from '../api/client.js'
 import { useCatalog } from '../context/CatalogContext.jsx'
+import { SIZE_PRODUCTS } from '../content/sizes.js'
 import ColorPanel, { AddColorForm, MediaManager } from './ColorPanel.jsx'
 import {
   Button,
@@ -180,9 +181,59 @@ function toForm(p) {
     price: penceToPounds(p?.pricePence),
     compareAt: penceToPounds(p?.compareAtPricePence),
     slug: p?.slug ?? '',
-    isActive: p?.isActive ?? true,
+    status: p?.status ?? 'DRAFT',
+    publishAt: p?.publishAt ? toLocalInput(p.publishAt) : '',
     isFeatured: p?.isFeatured ?? false,
+    shortDescription: p?.shortDescription ?? '',
+    careInstructions: p?.careInstructions ?? '',
+    sizeGuideSlug: p?.sizeGuideSlug ?? '',
+    metaTitle: p?.metaTitle ?? '',
+    metaDescription: p?.metaDescription ?? '',
+    rangeId: p?.rangeId ?? '',
+    sportIds: (p?.sports ?? []).map((s) => s.id).sort(),
+    collectionIds: (p?.collections ?? []).map((c) => c.id).sort(),
+    audiences: [...(p?.audiences ?? [])].sort(),
   }
+}
+
+// <input type="datetime-local"> wants local time without a timezone.
+function toLocalInput(iso) {
+  const d = new Date(iso)
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+const STATUSES = [
+  ['DRAFT', 'Draft', 'Hidden while you set it up.'],
+  ['SCHEDULED', 'Scheduled', 'Goes live automatically at the time you choose.'],
+  ['PUBLISHED', 'Published', 'Live in the store.'],
+  ['ARCHIVED', 'Archived', 'Hidden and kept for past orders and records.'],
+]
+const AUDIENCES = [
+  ['MEN', 'Men'],
+  ['WOMEN', 'Women'],
+  ['YOUTH', 'Youth'],
+  ['UNISEX', 'Unisex'],
+]
+
+function CheckList({ options, value, onChange, empty }) {
+  if (!options.length) return <p className="text-sm text-mute">{empty}</p>
+  const toggle = (id) => onChange(value.includes(id) ? value.filter((v) => v !== id) : [...value, id].sort())
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={value.includes(id)}
+          onClick={() => toggle(id)}
+          className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${value.includes(id) ? 'border-blaze bg-blaze text-ink' : 'border-line hover:border-bone/50'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
 }
 
 function DetailsForm({ product, onSaved }) {
@@ -196,8 +247,12 @@ function DetailsForm({ product, onSaved }) {
   const [addingBrand, setAddingBrand] = useState(false)
   const toast = useToast()
 
+  const [groups, setGroups] = useState({ sports: [], ranges: [], collections: [] })
   useEffect(() => {
     api.brands().then(setBrands).catch(() => {})
+    Promise.all(['sports', 'ranges', 'collections'].map((k) => adminApi.taxonomy(k).list()))
+      .then(([sports, ranges, collections]) => setGroups({ sports, ranges, collections }))
+      .catch(() => {})
   }, [])
 
   const original = toForm(product)
@@ -235,6 +290,7 @@ function DetailsForm({ product, onSaved }) {
     if (pricePence == null || Number.isNaN(pricePence)) errs.price = 'Enter a price, e.g. 24.99'
     if (Number.isNaN(compareAtPricePence)) errs.compareAt = 'Enter a price, e.g. 29.99, or leave empty'
     else if (compareAtPricePence != null && compareAtPricePence <= pricePence) errs.compareAt = 'Must be higher than the price to show as a sale'
+    if (form.status === 'SCHEDULED' && !form.publishAt) errs.publishAt = 'Choose when it should go live'
     if (Object.keys(errs).length) return setErrors(errs)
 
     const body = {
@@ -244,8 +300,18 @@ function DetailsForm({ product, onSaved }) {
       brandId: form.brandId || null,
       pricePence,
       compareAtPricePence,
-      isActive: form.isActive,
+      status: form.status,
+      ...(form.status === 'SCHEDULED' && { publishAt: new Date(form.publishAt).toISOString() }),
       isFeatured: form.isFeatured,
+      shortDescription: form.shortDescription.trim() || null,
+      careInstructions: form.careInstructions.trim() || null,
+      sizeGuideSlug: form.sizeGuideSlug || null,
+      metaTitle: form.metaTitle.trim() || null,
+      metaDescription: form.metaDescription.trim() || null,
+      rangeId: form.rangeId || null,
+      sportIds: form.sportIds,
+      collectionIds: form.collectionIds,
+      audiences: form.audiences,
       ...(!isNew && form.slug !== original.slug && { slug: form.slug }),
     }
 
@@ -271,8 +337,16 @@ function DetailsForm({ product, onSaved }) {
             <Input value={form.name} onChange={set('name')} error={errors.name} placeholder="e.g. Apex Heavyweight Hoodie" autoFocus={isNew} />
           </Field>
 
+          <Field label="Short description" hint="One or two sentences shown above the full description (max 300 characters)." className="md:col-span-2">
+            <Input value={form.shortDescription} onChange={set('shortDescription')} maxLength={300} placeholder="e.g. Heavyweight hoodie for training and travel." />
+          </Field>
+
           <Field label="Description" hint="Shown on the product page. Line breaks are kept." className="md:col-span-2">
             <Textarea value={form.description} onChange={set('description')} placeholder="Fabric, fit, features…" />
+          </Field>
+
+          <Field label="Care instructions" hint="Washing advice shown on the product page." className="md:col-span-2">
+            <Textarea value={form.careInstructions} onChange={set('careInstructions')} maxLength={2000} placeholder="e.g. Machine wash at 30°C inside out. Do not tumble dry." className="min-h-20" />
           </Field>
 
           <Field label="Category" error={errors.categoryId}>
@@ -339,10 +413,73 @@ function DetailsForm({ product, onSaved }) {
             </Field>
           )}
 
-          <div className="flex flex-col gap-4 md:col-span-2 md:flex-row md:gap-10">
-            <Toggle checked={form.isActive} onChange={set('isActive')} label="Live in store" description="Turn off to hide it while you set it up." />
-            <Toggle checked={form.isFeatured} onChange={set('isFeatured')} label="Featured" description="Marked as featured on the shop pages." />
+          <Field label="Range" hint="Optional">
+            <Select value={form.rangeId} onChange={set('rangeId')}>
+              <option value="">No range</option>
+              {groups.ranges.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <Field label="Size guide" hint="Linked from the product page.">
+            <Select value={form.sizeGuideSlug} onChange={set('sizeGuideSlug')}>
+              <option value="">All size guides</option>
+              {SIZE_PRODUCTS.map((g) => (
+                <option key={g.slug} value={g.slug}>
+                  {g.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Sports</p>
+            <CheckList options={groups.sports.map((g) => [g.id, g.name])} value={form.sportIds} onChange={set('sportIds')} empty="No sports yet. Add them under Catalogue groups." />
           </div>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Who it's for</p>
+            <CheckList options={AUDIENCES} value={form.audiences} onChange={set('audiences')} />
+          </div>
+          <div className="md:col-span-2">
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Collections</p>
+            <CheckList options={groups.collections.map((g) => [g.id, `${g.name}${g.status === 'PUBLISHED' ? '' : ' (draft)'}`])} value={form.collectionIds} onChange={set('collectionIds')} empty="No collections yet. Add them under Catalogue groups." />
+          </div>
+
+          <Field label="Status" error={errors.status}>
+            <Select value={form.status} onChange={set('status')}>
+              {STATUSES.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+            <span className="mt-1.5 block text-xs text-mute">{STATUSES.find(([v]) => v === form.status)?.[2]}</span>
+          </Field>
+
+          {form.status === 'SCHEDULED' ? (
+            <Field label="Go live at" error={errors.publishAt}>
+              <Input type="datetime-local" value={form.publishAt} onChange={set('publishAt')} error={errors.publishAt} />
+            </Field>
+          ) : (
+            <div className="flex items-end pb-1">
+              <Toggle checked={form.isFeatured} onChange={set('isFeatured')} label="Featured" description="Marked as featured on the shop pages." />
+            </div>
+          )}
+
+          <details className="rounded-xl border border-line p-4 md:col-span-2">
+            <summary className="cursor-pointer text-sm font-bold">Search engines (SEO)</summary>
+            <div className="mt-4 grid gap-4">
+              <Field label="SEO title" hint={`${form.metaTitle.length}/70 – leave empty to use the product name.`}>
+                <Input value={form.metaTitle} onChange={set('metaTitle')} maxLength={70} />
+              </Field>
+              <Field label="SEO description" hint={`${form.metaDescription.length}/160 – leave empty to use the short description.`}>
+                <Textarea value={form.metaDescription} onChange={set('metaDescription')} maxLength={160} className="min-h-20" />
+              </Field>
+            </div>
+          </details>
         </div>
 
         <div className="mt-6 flex justify-end gap-2 border-t border-line pt-5">

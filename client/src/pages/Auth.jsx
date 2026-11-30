@@ -1,9 +1,10 @@
-import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { useSeo } from '../hooks/useSeo.js'
-import { ArrowRight, Eye, EyeOff, Loader2 } from 'lucide-react'
+import { ArrowRight, Check, Eye, EyeOff, Loader2, MailCheck } from 'lucide-react'
 import { HERO_VIDEO, LOGO } from '../config.js'
+import { api } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { SplitLines } from '../components/motion.jsx'
 
@@ -15,6 +16,61 @@ export function Register() {
   return <AuthPage mode="register" />
 }
 
+// Shared layout: video on the left (desktop), form on the right.
+function AuthShell({ headline, eyebrow, title, intro, children }) {
+  return (
+    <div className="grid min-h-screen lg:grid-cols-2">
+      <div className="relative hidden overflow-hidden bg-ink lg:block">
+        <video src={HERO_VIDEO.desktop} poster={HERO_VIDEO.poster} autoPlay muted loop playsInline aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-40" />
+        <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/40 to-ink/70" />
+        <div className="relative flex h-full flex-col justify-end p-14 pb-20">
+          <img src={LOGO} alt="" className="mb-10 w-48" />
+          <h2 className="font-display text-8xl uppercase leading-[0.88]">
+            <SplitLines lines={headline} delay={0.2} />
+          </h2>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-center px-4 pb-16 pt-28 sm:px-6">
+        <motion.div className="w-full max-w-md" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}>
+          <p className="eyebrow mb-3">{eyebrow}</p>
+          <h1 className="font-display text-5xl uppercase md:text-6xl">{title}</h1>
+          {intro && <div className="mt-3 text-mute">{intro}</div>}
+          {children}
+        </motion.div>
+      </div>
+    </div>
+  )
+}
+
+function Alert({ children, tone = 'error' }) {
+  return (
+    <motion.p
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={tone === 'error' ? 'rounded-xl border border-blaze/40 bg-blaze/10 px-4 py-3 text-sm text-blaze' : 'rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-300'}
+    >
+      {children}
+    </motion.p>
+  )
+}
+
+function SubmitButton({ busy, children }) {
+  return (
+    <button type="submit" disabled={busy} className="btn btn-primary group w-full">
+      {busy ? (
+        <Loader2 size={18} className="animate-spin" />
+      ) : (
+        <span className="flex items-center gap-2">
+          {children}
+          <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
+        </span>
+      )}
+    </button>
+  )
+}
+
 function AuthPage({ mode }) {
   const isLogin = mode === 'login'
   const { user, ready, login, register } = useAuth()
@@ -22,7 +78,7 @@ function AuthPage({ mode }) {
   const location = useLocation()
   const redirectTo = location.state?.from || '/account'
 
-  const [form, setForm] = useState({ name: '', email: '', password: '' })
+  const [form, setForm] = useState({ name: '', email: '', password: '', acceptTerms: false, marketingConsent: false })
   const [errors, setErrors] = useState({})
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -33,18 +89,19 @@ function AuthPage({ mode }) {
   if (ready && user) return <Navigate to={redirectTo} replace />
 
   const set = (k) => (e) => {
-    setForm((f) => ({ ...f, [k]: e.target.value }))
+    setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
     setErrors((er) => ({ ...er, [k]: undefined }))
   }
 
   async function submit(e) {
     e.preventDefault()
+    if (!isLogin && !form.acceptTerms) return setErrors({ acceptTerms: 'Please accept the terms and privacy policy' })
     setBusy(true)
     setMessage('')
     setErrors({})
     try {
       if (isLogin) await login(form.email, form.password)
-      else await register(form.name, form.email, form.password)
+      else await register(form)
       navigate(redirectTo, { replace: true })
     } catch (err) {
       setErrors(err.errors || {})
@@ -55,68 +112,242 @@ function AuthPage({ mode }) {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      {/* Visual side */}
-      <div className="relative hidden overflow-hidden lg:block">
-        <video src={HERO_VIDEO.desktop} poster={HERO_VIDEO.poster} autoPlay muted loop playsInline aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-40" />
-        <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/40 to-ink/70" />
-        <div className="relative flex h-full flex-col justify-end p-14 pb-20">
-          <img src={LOGO} alt="" className="mb-10 w-48" />
-          <h2 className="font-display text-8xl uppercase leading-[0.88]">
-            <SplitLines lines={isLogin ? ['Welcome', <span key="b" className="text-blaze">back.</span>] : ['Join the', <span key="p" className="text-blaze">pack.</span>]} delay={0.2} />
-          </h2>
-        </div>
-      </div>
-
-      {/* Form side */}
-      <div className="flex items-center justify-center px-4 pb-16 pt-28 sm:px-6">
-        <motion.div className="w-full max-w-md" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}>
-          <p className="eyebrow mb-3">{isLogin ? 'Log in' : 'Create account'}</p>
-          <h1 className="font-display text-5xl uppercase md:text-6xl">{isLogin ? 'Good to see you' : 'Get started'}</h1>
-          <p className="mt-3 text-mute">
-            {isLogin ? 'New here? ' : 'Already have an account? '}
-            <Link to={isLogin ? '/register' : '/login'} state={location.state} className="link-sweep font-bold text-bone">
-              {isLogin ? 'Create an account' : 'Log in'}
+    <AuthShell
+      headline={isLogin ? ['Welcome', <span key="b" className="text-blaze">back.</span>] : ['Join the', <span key="p" className="text-blaze">pack.</span>]}
+      eyebrow={isLogin ? 'Log in' : 'Create account'}
+      title={isLogin ? 'Good to see you' : 'Get started'}
+      intro={
+        <>
+          {isLogin ? 'New here? ' : 'Already have an account? '}
+          <Link to={isLogin ? '/register' : '/login'} state={location.state} className="link-sweep font-bold text-bone">
+            {isLogin ? 'Create an account' : 'Log in'}
+          </Link>
+        </>
+      }
+    >
+      <form onSubmit={submit} className="mt-10 space-y-5" noValidate>
+        {!isLogin && <Field label="Full name" autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />}
+        <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
+        <Field
+          label="Password"
+          type={showPw ? 'text' : 'password'}
+          autoComplete={isLogin ? 'current-password' : 'new-password'}
+          value={form.password}
+          onChange={set('password')}
+          error={errors.password}
+          hint={!isLogin && 'At least 8 characters, with a letter and a number.'}
+          suffix={<ShowPassword shown={showPw} toggle={() => setShowPw((s) => !s)} />}
+        />
+        {isLogin && (
+          <p className="-mt-2 text-right text-sm">
+            <Link to="/forgot-password" className="text-mute hover:text-bone">
+              Forgot password?
             </Link>
           </p>
+        )}
 
-          <form onSubmit={submit} className="mt-10 space-y-5" noValidate>
-            {!isLogin && <Field label="Full name" autoComplete="name" value={form.name} onChange={set('name')} error={errors.name} />}
-            <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={set('email')} error={errors.email} />
-            <Field
-              label="Password"
-              type={showPw ? 'text' : 'password'}
-              autoComplete={isLogin ? 'current-password' : 'new-password'}
-              value={form.password}
-              onChange={set('password')}
-              error={errors.password}
-              hint={!isLogin && 'At least 8 characters, with a letter and a number.'}
-              suffix={
-                <button type="button" onClick={() => setShowPw((s) => !s)} className="p-1 text-mute hover:text-bone" aria-label={showPw ? 'Hide password' : 'Show password'}>
-                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              }
-            />
+        {!isLogin && (
+          <div className="space-y-3">
+            <Checkbox checked={form.acceptTerms} onChange={set('acceptTerms')} error={errors.acceptTerms}>
+              I agree to the{' '}
+              <Link to="/terms" target="_blank" className="font-bold text-bone underline">
+                terms of sale
+              </Link>{' '}
+              and{' '}
+              <Link to="/privacy" target="_blank" className="font-bold text-bone underline">
+                privacy policy
+              </Link>
+              . <span className="text-mute">(required)</span>
+            </Checkbox>
+            <Checkbox checked={form.marketingConsent} onChange={set('marketingConsent')}>
+              Email me about new kit and offers. <span className="text-mute">(optional – you can change this any time in your account)</span>
+            </Checkbox>
+          </div>
+        )}
 
-            {message && (
-              <motion.p initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl border border-blaze/40 bg-blaze/10 px-4 py-3 text-sm text-blaze" role="alert">
-                {message}
-              </motion.p>
-            )}
+        {message && <Alert>{message}</Alert>}
+        <SubmitButton busy={busy}>{isLogin ? 'Log in' : 'Create account'}</SubmitButton>
+      </form>
+    </AuthShell>
+  )
+}
 
-            <button type="submit" disabled={busy} className="btn btn-primary group w-full">
-              {busy ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : (
-                <span className="flex items-center gap-2">
-                  {isLogin ? 'Log in' : 'Create account'}
-                  <ArrowRight size={18} className="transition-transform group-hover:translate-x-1" />
-                </span>
+export function ForgotPassword() {
+  useSeo({ title: 'Forgot password', noindex: true })
+  const [email, setEmail] = useState('')
+  const [state, setState] = useState({ busy: false, done: '', error: '' })
+
+  async function submit(e) {
+    e.preventDefault()
+    setState({ busy: true, done: '', error: '' })
+    try {
+      const { message } = await api.forgotPassword(email)
+      setState({ busy: false, done: message, error: '' })
+    } catch (err) {
+      setState({ busy: false, done: '', error: err.errors?.email || err.message })
+    }
+  }
+
+  return (
+    <AuthShell
+      headline={['Back in', <span key="g" className="text-blaze">the game.</span>]}
+      eyebrow="Forgot password"
+      title="Reset your password"
+      intro="Enter the email you use for your account and we'll send you a link to choose a new password."
+    >
+      {state.done ? (
+        <div className="mt-10 space-y-6">
+          <Alert tone="success">{state.done}</Alert>
+          <p className="text-sm text-mute">The link works for 1 hour. Check your spam folder if it hasn't arrived after a few minutes.</p>
+          <Link to="/login" className="btn btn-ghost w-full">
+            <span>Back to log in</span>
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-10 space-y-5" noValidate>
+          <Field label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={state.error} />
+          <SubmitButton busy={state.busy}>Send reset link</SubmitButton>
+          <p className="text-center text-sm">
+            <Link to="/login" className="text-mute hover:text-bone">
+              Back to log in
+            </Link>
+          </p>
+        </form>
+      )}
+    </AuthShell>
+  )
+}
+
+// Also used by new staff: their invitation link opens this page with &invite=1.
+export function ResetPassword() {
+  const [params] = useSearchParams()
+  const token = params.get('token') ?? ''
+  const isInvite = params.get('invite') === '1'
+  useSeo({ title: isInvite ? 'Set your password' : 'Choose a new password', noindex: true })
+  const { refresh } = useAuth()
+  const navigate = useNavigate()
+  const [password, setPassword] = useState('')
+  const [showPw, setShowPw] = useState(false)
+  const [state, setState] = useState({ busy: false, error: '' })
+
+  async function submit(e) {
+    e.preventDefault()
+    setState({ busy: true, error: '' })
+    try {
+      await api.resetPassword(token, password)
+      await refresh()
+      navigate(isInvite ? '/admin' : '/account', { replace: true, state: { notice: 'Your password has been changed.' } })
+    } catch (err) {
+      setState({ busy: false, error: err.errors?.password || err.message })
+    }
+  }
+
+  return (
+    <AuthShell
+      headline={isInvite ? ['Welcome to', <span key="t" className="text-blaze">the team.</span>] : ['Fresh', <span key="s" className="text-blaze">start.</span>]}
+      eyebrow={isInvite ? 'Staff invitation' : 'Reset password'}
+      title={isInvite ? 'Set your password' : 'Choose a new password'}
+      intro={isInvite ? 'Choose a password for your Mako Sports admin account.' : 'This signs you out on any other devices.'}
+    >
+      {!token ? (
+        <div className="mt-10 space-y-5">
+          <Alert>This link is incomplete. Please use the full link from your email, or ask for a new one.</Alert>
+          <Link to="/forgot-password" className="btn btn-ghost w-full">
+            <span>Get a new link</span>
+          </Link>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="mt-10 space-y-5" noValidate>
+          <Field
+            label="New password"
+            type={showPw ? 'text' : 'password'}
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            hint="At least 8 characters, with a letter and a number."
+            suffix={<ShowPassword shown={showPw} toggle={() => setShowPw((s) => !s)} />}
+          />
+          {state.error && (
+            <Alert>
+              {state.error}{' '}
+              {/expired|used/i.test(state.error) && (
+                <Link to="/forgot-password" className="font-bold underline">
+                  Get a new link
+                </Link>
               )}
-            </button>
-          </form>
-        </motion.div>
+            </Alert>
+          )}
+          <SubmitButton busy={state.busy}>{isInvite ? 'Set password' : 'Change password'}</SubmitButton>
+        </form>
+      )}
+    </AuthShell>
+  )
+}
+
+export function VerifyEmail() {
+  useSeo({ title: 'Confirm email', noindex: true })
+  const [params] = useSearchParams()
+  const token = params.get('token') ?? ''
+  const { user, refresh } = useAuth()
+  const [state, setState] = useState(token ? { busy: true } : { error: 'This link is incomplete. Please use the full link from your email.' })
+  const started = useRef(false)
+
+  // Runs once (the link can only be used once, so React's double-run in development must not repeat it).
+  useEffect(() => {
+    if (!token || started.current) return
+    started.current = true
+    api
+      .verifyEmail(token)
+      .then(({ message }) => {
+        setState({ done: message })
+        refresh()
+      })
+      .catch((err) => setState({ error: err.message }))
+  }, [token, refresh])
+
+  return (
+    <AuthShell headline={['All', <span key="s" className="text-blaze">set.</span>]} eyebrow="Your account" title="Confirm your email">
+      <div className="mt-10 space-y-6">
+        {state.busy && (
+          <p className="flex items-center gap-3 text-mute">
+            <Loader2 size={18} className="animate-spin" /> Confirming…
+          </p>
+        )}
+        {state.done && (
+          <p className="flex items-center gap-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-emerald-300" role="status">
+            <MailCheck size={20} /> {state.done}
+          </p>
+        )}
+        {state.error && <Alert>{state.error}</Alert>}
+        {!state.busy && (
+          <Link to={user ? '/account' : '/login'} className="btn btn-primary w-full">
+            <span>{user ? 'Go to my account' : 'Log in'}</span>
+          </Link>
+        )}
       </div>
+    </AuthShell>
+  )
+}
+
+function ShowPassword({ shown, toggle }) {
+  return (
+    <button type="button" onClick={toggle} className="p-1 text-mute hover:text-bone" aria-label={shown ? 'Hide password' : 'Show password'}>
+      {shown ? <EyeOff size={18} /> : <Eye size={18} />}
+    </button>
+  )
+}
+
+function Checkbox({ checked, onChange, error, children }) {
+  return (
+    <div>
+      <label className="flex cursor-pointer items-start gap-3 text-sm text-bone/85">
+        <input type="checkbox" checked={checked} onChange={onChange} className="peer sr-only" aria-invalid={!!error} />
+        <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border border-line bg-coal text-ink transition-colors peer-checked:border-blaze peer-checked:bg-blaze peer-focus-visible:outline-2 peer-focus-visible:outline-blaze" aria-hidden>
+          {checked && <Check size={14} strokeWidth={3} />}
+        </span>
+        <span>{children}</span>
+      </label>
+      {error && <span className="mt-2 block text-sm text-blaze">{error}</span>}
     </div>
   )
 }

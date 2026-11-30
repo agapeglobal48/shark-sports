@@ -123,11 +123,20 @@ export function Toggle({ checked, onChange, label, description, disabled }) {
   )
 }
 
-export function StatusPill({ active }) {
+const STATUS_STYLE = {
+  PUBLISHED: ['Published', 'bg-emerald-500/15 text-emerald-400', 'bg-emerald-400'],
+  SCHEDULED: ['Scheduled', 'bg-sky-500/15 text-sky-300', 'bg-sky-300'],
+  DRAFT: ['Draft', 'bg-bone/10 text-mute', 'bg-mute'],
+  ARCHIVED: ['Archived', 'bg-amber-500/10 text-amber-300/80', 'bg-amber-300/80'],
+}
+
+// status: a product status, or active (true/false) for simple live/hidden things.
+export function StatusPill({ status, active, labels = ['Live', 'Hidden'] }) {
+  const [label, cls, dot] = STATUS_STYLE[status ?? (active ? 'PUBLISHED' : 'DRAFT')] ?? STATUS_STYLE.DRAFT
   return (
-    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider', active ? 'bg-emerald-500/15 text-emerald-400' : 'bg-bone/10 text-mute')}>
-      <span className={cx('h-1.5 w-1.5 rounded-full', active ? 'bg-emerald-400' : 'bg-mute')} />
-      {active ? 'Live' : 'Hidden'}
+    <span className={cx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider', cls)}>
+      <span className={cx('h-1.5 w-1.5 rounded-full', dot)} />
+      {status ? label : active ? labels[0] : labels[1]}
     </span>
   )
 }

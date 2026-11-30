@@ -23,11 +23,11 @@ function ensureConfigured() {
 export const assertCloudinaryConfigured = ensureConfigured
 
 // Upload an in-memory file (from multer) to Cloudinary.
-export function uploadBuffer(buffer, { folder, resourceType }) {
+export function uploadBuffer(buffer, { folder, resourceType, ...extra }) {
   ensureConfigured()
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: resourceType },
+      { folder, resource_type: resourceType, ...extra },
       (err, result) => (err ? reject(err) : resolve(result)),
     )
     stream.end(buffer)
@@ -52,4 +52,12 @@ export async function destroyMedia(items) {
   )
   const failed = results.filter((r) => r.status === 'rejected')
   if (failed.length) console.warn(`Cloudinary: failed to delete ${failed.length} file(s)`)
+}
+
+export const isCloudinaryConfigured = () => Boolean(process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+
+// Signed link to a private (authenticated) file, e.g. customer artwork.
+export function signedUrl(publicId, resourceType) {
+  ensureConfigured()
+  return cloudinary.url(publicId, { type: 'authenticated', sign_url: true, secure: true, resource_type: resourceType })
 }

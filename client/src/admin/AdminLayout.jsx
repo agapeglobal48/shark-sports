@@ -1,21 +1,56 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { ExternalLink, LayoutDashboard, LogOut, Menu, Package, ShoppingCart, Tags, X } from 'lucide-react'
+import { BarChart3, Boxes, Building2, ClipboardList, ExternalLink, FileText, History, LayoutDashboard, LogOut, Mail, Menu, Package, Percent, Settings2, Shirt, ShoppingCart, Tags, Truck, Undo2, UserRound, Users, X } from 'lucide-react'
 import { LOGO } from '../config.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { cx } from '../lib/format.js'
 import { ConfirmProvider, Spinner, ToastProvider } from './ui.jsx'
 
+// Each section shows only to staff with one of its permissions.
 const NAV = [
-  { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/admin/orders', label: 'Orders', icon: ShoppingCart },
-  { to: '/admin/products', label: 'Products', icon: Package },
-  { to: '/admin/categories', label: 'Categories & brands', icon: Tags },
+  { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true, perms: ['dashboard.view'] },
+  { group: 'Shop' },
+  { to: '/admin/orders', label: 'Orders', icon: ShoppingCart, perms: ['orders.view', 'orders.manage'] },
+  { to: '/admin/returns', label: 'Returns', icon: Undo2, perms: ['returns.manage'] },
+  { to: '/admin/products', label: 'Products', icon: Package, perms: ['products.view', 'products.edit', 'inventory.edit'] },
+  { to: '/admin/inventory', label: 'Inventory', icon: Boxes, perms: ['inventory.edit', 'products.view'] },
+  { to: '/admin/categories', label: 'Catalogue groups', icon: Tags, perms: ['catalog.edit'] },
+  { to: '/admin/discounts', label: 'Discount codes', icon: Percent, perms: ['promotions.edit'] },
+  { to: '/admin/delivery', label: 'Delivery', icon: Truck, perms: ['shipping.edit'] },
+  { group: 'Customers' },
+  { to: '/admin/customers', label: 'Customers', icon: UserRound, perms: ['customers.view'] },
+  { to: '/admin/messages', label: 'Messages', icon: Mail, perms: ['support.manage'] },
+  { group: 'Clubs & custom kit' },
+  { to: '/admin/clubs', label: 'Clubs', icon: Building2, perms: ['b2b.manage'] },
+  { to: '/admin/bulk-requests', label: 'Bulk requests', icon: ClipboardList, perms: ['b2b.manage'] },
+  { to: '/admin/kit-requests', label: 'Kit requests', icon: Shirt, perms: ['kit.review'] },
+  { to: '/admin/quotes', label: 'Quotes', icon: FileText, perms: ['quotes.manage'] },
+  { to: '/admin/kit-settings', label: 'Kit Builder settings', icon: Settings2, perms: ['kit.templates'] },
+  { group: 'Site' },
+  { to: '/admin/reports', label: 'Reports', icon: BarChart3, perms: ['reports.view'] },
+  { to: '/admin/content', label: 'Content', icon: FileText, perms: ['content.edit'] },
+  { to: '/admin/staff', label: 'Staff & roles', icon: Users, perms: ['staff.manage'] },
+  { to: '/admin/audit', label: 'Audit log', icon: History, perms: ['audit.view'] },
 ]
 
+// Menu items this person can use, with a heading only above groups that have any.
+function visibleNav(can) {
+  const out = []
+  let heading = null
+  for (const n of NAV) {
+    if (n.group) heading = n
+    else if (n.perms.some(can)) {
+      if (heading) out.push(heading)
+      heading = null
+      out.push(n)
+    }
+  }
+  return out
+}
+
 export default function AdminLayout() {
-  const { user, ready, isAdmin, logout } = useAuth()
+  const { user, ready, isAdmin, can, logout } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
 
@@ -41,7 +76,7 @@ export default function AdminLayout() {
     return (
       <div className="grid min-h-screen place-items-center bg-ink px-4 text-center text-bone">
         <div>
-          <p className="font-display text-5xl uppercase">Admins only</p>
+          <p className="font-display text-5xl uppercase">Staff only</p>
           <p className="mt-2 text-mute">Your account doesn't have access to the admin panel.</p>
           <Link to="/" className="btn btn-primary mt-6">
             <span>Back to the store</span>
@@ -53,7 +88,12 @@ export default function AdminLayout() {
 
   const nav = (
     <nav className="flex flex-col gap-1" aria-label="Admin">
-      {NAV.map(({ to, label, icon: Icon, end }) => (
+      {visibleNav(can).map(({ group, to, label, icon: Icon, end }) =>
+        group ? (
+          <p key={group} className="px-3 pb-1 pt-4 text-[10px] font-extrabold uppercase tracking-[0.25em] text-mute">
+            {group}
+          </p>
+        ) : (
         <NavLink
           key={to}
           to={to}
@@ -73,7 +113,8 @@ export default function AdminLayout() {
             </>
           )}
         </NavLink>
-      ))}
+      ),
+      )}
     </nav>
   )
 
@@ -99,7 +140,7 @@ export default function AdminLayout() {
               <img src={LOGO} alt="Mako Sports" className="h-8" />
               <span className="rounded-md bg-blaze/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-widest text-blaze">Admin</span>
             </Link>
-            <div className="flex-1">{nav}</div>
+            <div className="-mx-2 flex-1 overflow-y-auto px-2">{nav}</div>
             {footer}
           </aside>
 
@@ -129,7 +170,8 @@ export default function AdminLayout() {
 
           <main className="px-4 py-8 sm:px-6 lg:ml-64 lg:px-10 lg:py-10">
             <div className="mx-auto max-w-6xl">
-              <Outlet />
+              {/* Staff land on the first section they can use if they can't see the dashboard. */}
+              {pathname === '/admin' && !can('dashboard.view') ? <Navigate to={NAV.find((n) => n.perms?.some(can))?.to ?? '/'} replace /> : <Outlet />}
             </div>
           </main>
         </div>

@@ -6,6 +6,7 @@ import InfoPage from '../components/InfoPage.jsx'
 import { Info } from '../components/Info.jsx'
 import { BUSINESS } from '../content/business.js'
 import { useSeo } from '../hooks/useSeo.js'
+import { ContactForm } from '../components/SupportForms.jsx'
 
 const EASE = [0.16, 1, 0.3, 1]
 
@@ -54,6 +55,12 @@ export default function Contact() {
           We aim to reply within one working day. If it's about an order, please include your order number (it starts with <strong className="text-bone">SS-</strong>).
         </p>
       </motion.div>
+
+      <section className="mt-3 rounded-3xl border border-line bg-coal p-8 md:p-12" aria-labelledby="contact-form">
+        <h2 id="contact-form" className="font-display text-3xl uppercase md:text-4xl">Send us a message</h2>
+        <p className="mb-6 mt-2 text-mute">You'll get a reference number straight away, and we'll reply by email.</p>
+        <ContactForm />
+      </section>
 
       <div className="mt-3 grid gap-3 md:grid-cols-3">
         <Detail icon={Clock} label="Hours" delay={0.4}>

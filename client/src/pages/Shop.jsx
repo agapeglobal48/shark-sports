@@ -20,6 +20,9 @@ export default function Shop() {
   const { categories } = useCatalog()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const { data: brands } = useApi(api.brands, 'brands')
+  const { data: sports } = useApi(api.sports, 'sports')
+  const { data: ranges } = useApi(api.ranges, 'ranges')
+  const { data: collections } = useApi(api.collections, 'collections')
 
   const current = categories.find((c) => c.slug === category)
   const search = params.get('search') || ''
@@ -29,6 +32,10 @@ export default function Shop() {
     category,
     search: search || undefined,
     brand: params.get('brand') || undefined,
+    sport: params.get('sport') || undefined,
+    audience: params.get('audience') || undefined,
+    range: params.get('range') || undefined,
+    collection: params.get('collection') || undefined,
     size: params.get('size') || undefined,
     minPrice: params.get('minPrice') || undefined,
     maxPrice: params.get('maxPrice') || undefined,
@@ -60,7 +67,7 @@ export default function Shop() {
     update({ [key]: next.join(',') })
   }
 
-  const activeCount = ['brand', 'size', 'minPrice', 'maxPrice', 'inStock']
+  const activeCount = ['brand', 'sport', 'audience', 'range', 'collection', 'size', 'minPrice', 'maxPrice', 'inStock']
     .map((k) => params.get(k))
     .filter(Boolean)
     .reduce((n, v) => n + v.split(',').length, 0)
@@ -79,6 +86,7 @@ export default function Shop() {
     <Filters
       params={params}
       brands={brands ?? []}
+      groups={{ sports: sports ?? [], ranges: ranges ?? [], collections: collections ?? [] }}
       update={update}
       toggleList={toggleList}
       activeCount={activeCount}
@@ -236,8 +244,29 @@ function CategoryPill({ to, active, children }) {
   )
 }
 
-function Filters({ params, brands, update, toggleList, activeCount, clear }) {
+// Shoppers pick who the kit is for; unisex products appear under Men and Women too.
+const AUDIENCES = [
+  ['men', 'Men'],
+  ['women', 'Women'],
+  ['youth', 'Youth'],
+]
+
+function Filters({ params, brands, groups, update, toggleList, activeCount, clear }) {
   const selectedBrands = (params.get('brand') || '').split(',')
+  const selected = (key) => (params.get(key) || '').split(',')
+  // Only groups with products are worth showing.
+  const listGroup = (title, key, items) =>
+    items.some((i) => i.productCount > 0) && (
+      <FilterGroup title={title}>
+        {items
+          .filter((i) => i.productCount > 0)
+          .map((i) => (
+            <Check key={i.slug} checked={selected(key).includes(i.slug)} onChange={() => toggleList(key, i.slug)}>
+              {i.name} <span className="text-mute">({i.productCount})</span>
+            </Check>
+          ))}
+      </FilterGroup>
+    )
   const selectedSizes = (params.get('size') || '').split(',')
   const minPrice = params.get('minPrice')
   const maxPrice = params.get('maxPrice')
@@ -249,6 +278,19 @@ function Filters({ params, brands, update, toggleList, activeCount, clear }) {
           Clear all ({activeCount})
         </button>
       )}
+
+      {listGroup('Sport', 'sport', groups.sports)}
+
+      <FilterGroup title="Who for">
+        {AUDIENCES.map(([value, label]) => (
+          <Check key={value} checked={selected('audience').includes(value)} onChange={() => toggleList('audience', value)}>
+            {label}
+          </Check>
+        ))}
+      </FilterGroup>
+
+      {listGroup('Range', 'range', groups.ranges)}
+      {listGroup('Collection', 'collection', groups.collections)}
 
       <FilterGroup title="Availability">
         <Check checked={params.get('inStock') === 'true'} onChange={() => update({ inStock: params.get('inStock') ? null : 'true' })}>

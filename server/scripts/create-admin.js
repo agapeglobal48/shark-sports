@@ -14,7 +14,8 @@ const email = emailArg.trim().toLowerCase()
 
 const existing = await prisma.user.findUnique({ where: { email } })
 if (existing) {
-  await prisma.user.update({ where: { email }, data: { role: 'ADMIN' } })
+  // Admins made with this script get full access (the built-in Super admin role).
+  await prisma.user.update({ where: { email }, data: { role: 'ADMIN', staffRoles: { connect: { id: 'role_super_admin' } } } })
   console.log(`${email} is now an admin`)
 } else {
   if (!password || password.length < 8) {
@@ -22,7 +23,7 @@ if (existing) {
     process.exit(1)
   }
   await prisma.user.create({
-    data: { email, name, role: 'ADMIN', passwordHash: await bcrypt.hash(password, 12) },
+    data: { email, name, role: 'ADMIN', passwordHash: await bcrypt.hash(password, 12), emailVerifiedAt: new Date(), staffRoles: { connect: { id: 'role_super_admin' } } },
   })
   console.log(`Created admin ${email}`)
 }

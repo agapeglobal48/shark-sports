@@ -1,63 +1,63 @@
 import { Link } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { LOGO } from '../config.js'
-import { useCatalog } from '../context/CatalogContext.jsx'
-import { Marquee } from './motion.jsx'
 import { INFO_LINKS } from '../content/links.js'
+import { useSite } from '../context/SiteContext.jsx'
+import { NewsletterForm } from './SupportForms.jsx'
 
 const LEGAL = ['/terms', '/privacy', '/cookies']
 
+const INFORMATION = [
+  { to: '/shop', label: 'Shop all products' },
+  { to: '/kit-builder', label: 'Kit Builder' },
+  { to: '/kit-builder/locker-room', label: 'Locker Room' },
+  { to: '/club-shop', label: 'Club Shop' },
+  { to: '/size-guide', label: 'Size Guide' },
+  { to: '/care', label: 'Washing instructions' },
+]
+
+const ACCOUNT = [
+  { to: '/login', label: 'Log in' },
+  { to: '/register', label: 'Create account' },
+  { to: '/account', label: 'My account' },
+]
+
 export default function Footer() {
-  const { categories } = useCatalog()
+  const { menus } = useSite()
+  // Links set in Admin → Content → Menus replace the defaults for that column.
+  const pick = (menu, fallback) => (menus[menu]?.length ? menus[menu].map((l) => ({ to: l.url, label: l.label })) : fallback)
+  const information = pick('footer-information', INFORMATION)
+  const services = pick('footer-services', INFO_LINKS.filter((l) => !LEGAL.includes(l.to)))
+  const legal = pick('footer-legal', INFO_LINKS.filter((l) => LEGAL.includes(l.to)))
   return (
-    <footer className="relative mt-24 overflow-hidden border-t border-line bg-coal">
-      <div className="container-x grid gap-12 py-16 md:grid-cols-12">
-        <div className="md:col-span-5">
-          <img src={LOGO} alt="Mako Sports" className="h-12 w-auto" />
-          <p className="mt-6 max-w-sm text-mute">Hoodies, jerseys and training gear for people who don't ease off.</p>
-          <Link to="/shop" className="group mt-8 inline-flex items-center gap-2 font-display text-3xl uppercase">
-            <span className="link-sweep">Shop the range</span>
-            <ArrowUpRight className="text-blaze transition-transform duration-500 ease-out-expo group-hover:rotate-45" />
-          </Link>
+    <footer className="mt-24 border-t border-line bg-ink">
+      <div className="container-x py-12 md:py-14">
+        <img src={LOGO} alt="Mako Sports" className="h-11 w-auto" />
+
+        <div className="mt-8 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <FooterCol title="Information" links={information} />
+          <FooterCol title="Customer Services" links={services} />
+          <FooterCol title="Account" links={ACCOUNT} />
+          <div>
+            <h3 className="mb-4 font-bold">Design your kit</h3>
+            <p className="max-w-xs text-mute">Choose a sport, pick a design and add your club logo, names and numbers.</p>
+            <Link to="/kit-builder" className="btn btn-primary mt-5">
+              <span>Start designing</span>
+              <ArrowRight size={16} />
+            </Link>
+          </div>
         </div>
 
-        <FooterCol title="Shop" className="md:col-span-2">
-          <FooterLink to="/shop">All products</FooterLink>
-          {categories.map((c) => (
-            <FooterLink key={c.slug} to={`/shop/${c.slug}`}>
-              {c.name}
-            </FooterLink>
-          ))}
-        </FooterCol>
+        <div className="mt-12 flex flex-col gap-4 border-t border-line pt-8 md:flex-row md:items-start md:justify-between">
+          <div>
+            <h3 className="font-bold">Join our mailing list</h3>
+            <p className="mt-1 text-sm text-mute">New kit, offers and club news.</p>
+          </div>
+          <NewsletterForm />
+        </div>
 
-        <FooterCol title="Help" className="md:col-span-3">
-          {INFO_LINKS.filter((l) => !LEGAL.includes(l.to)).map((l) => (
-            <FooterLink key={l.to} to={l.to}>
-              {l.label}
-            </FooterLink>
-          ))}
-        </FooterCol>
-
-        <FooterCol title="Account" className="md:col-span-2">
-          <FooterLink to="/login">Log in</FooterLink>
-          <FooterLink to="/register">Create account</FooterLink>
-          <FooterLink to="/account">My account</FooterLink>
-        </FooterCol>
-      </div>
-
-      <Marquee duration={40} className="border-y border-line py-4">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <span key={i} className="flex items-center font-display text-[13vw] uppercase leading-none md:text-[9vw]">
-            <span className="text-outline-mute px-6">Mako Sports</span>
-            <span className="text-blaze/20">✦</span>
-          </span>
-        ))}
-      </Marquee>
-
-      <div className="container-x flex flex-col justify-between gap-2 py-6 text-xs text-mute sm:flex-row">
-        <span>© {new Date().getFullYear()} Mako Sports. All rights reserved.</span>
-        <nav aria-label="Legal" className="flex flex-wrap gap-x-5 gap-y-2">
-          {INFO_LINKS.filter((l) => LEGAL.includes(l.to)).map((l) => (
+        <nav aria-label="Legal" className="mt-12 flex flex-wrap justify-center gap-x-8 gap-y-2 text-sm text-mute">
+          {legal.map((l) => (
             <Link key={l.to} to={l.to} className="transition-colors hover:text-bone">
               {l.label}
             </Link>
@@ -65,26 +65,30 @@ export default function Footer() {
           <span>Prices in GBP (£)</span>
         </nav>
       </div>
+
+      <div className="bg-black text-white">
+        <div className="container-x flex flex-col justify-between gap-1 py-4 text-sm sm:flex-row">
+          <span>© {new Date().getFullYear()} Mako Sports. All rights reserved.</span>
+          <span className="text-white/70">Team kit, training wear and club shops</span>
+        </div>
+      </div>
     </footer>
   )
 }
 
-function FooterCol({ title, children, className }) {
+function FooterCol({ title, links }) {
   return (
-    <div className={className}>
-      <h3 className="eyebrow mb-5">{title}</h3>
-      <ul className="space-y-3">{children}</ul>
+    <div>
+      <h3 className="mb-4 font-bold">{title}</h3>
+      <ul className="space-y-2.5">
+        {links.map((l) => (
+          <li key={l.to}>
+            <Link to={l.to} className="text-mute transition-colors hover:text-bone">
+              {l.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
-  )
-}
-
-function FooterLink({ to, children }) {
-  return (
-    <li>
-      <Link to={to} className="group inline-flex items-center gap-2 text-bone/80 transition-colors hover:text-bone">
-        <span className="h-px w-0 bg-blaze transition-all duration-300 group-hover:w-4" />
-        {children}
-      </Link>
-    </li>
   )
 }

@@ -19,6 +19,144 @@ enum Role {
   ADMIN
 }
 
+/// Product visibility. SCHEDULED products go live at publishAt.
+enum ProductStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+/// Who a product is made for (a product can have several).
+enum Audience {
+  MEN
+  WOMEN
+  YOUTH
+  UNISEX
+}
+
+enum AuthTokenType {
+  PASSWORD_RESET
+  EMAIL_VERIFY
+  STAFF_INVITE
+}
+
+/// Content that is either live or not; scheduling uses startsAt/endsAt.
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PENDING
+  PAID
+  PARTIALLY_REFUNDED
+  REFUNDED
+  FAILED
+}
+
+enum ShipmentState {
+  UNFULFILLED
+  PARTIALLY_SHIPPED
+  SHIPPED
+  DELIVERED
+}
+
+enum SalesChannel {
+  B2C
+  B2B
+}
+
+enum PromotionType {
+  PERCENT
+  FIXED
+  FREE_SHIPPING
+}
+
+enum EnquiryStatus {
+  OPEN
+  ANSWERED
+  CLOSED
+}
+
+enum StockReason {
+  RECEIVED
+  ADJUSTMENT
+  COUNT
+  DAMAGED
+  SALE
+  RETURN
+  CANCELLATION
+}
+
+enum RefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum ReturnStatus {
+  REQUESTED
+  APPROVED
+  REJECTED
+  RECEIVED
+  REFUNDED
+  CLOSED
+}
+
+enum OrgStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum OrgRole {
+  ORG_ADMIN
+  BUYER
+  TEAM_MANAGER
+  FINANCE_VIEWER
+}
+
+enum RequestStatus {
+  DRAFT
+  SUBMITTED
+  QUOTED
+  CLOSED
+}
+
+enum QuoteStatus {
+  DRAFT
+  ISSUED
+  ACCEPTED
+  REJECTED
+  REVISION_REQUESTED
+  EXPIRED
+  WITHDRAWN
+  SUPERSEDED
+  CONVERTED
+}
+
+enum KitStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  ARTWORK_APPROVED
+  QUOTED
+  ACCEPTED
+  CONVERTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ArtworkStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum MediaType {
   IMAGE
   VIDEO
@@ -37,18 +175,90 @@ enum OrderStatus {
 // ─── Users ────────────────────────────────────────────────
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  passwordHash String
-  name         String
-  phone        String?
-  role         Role     @default(CUSTOMER)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  passwordHash       String
+  name               String
+  phone              String?
+  /// ADMIN = staff account. What a staff member may do comes from staffRoles.
+  role               Role      @default(CUSTOMER)
+  /// False = suspended: cannot log in.
+  isActive           Boolean   @default(true)
+  /// Bumped on password reset, suspension or role change to sign the user out everywhere.
+  tokenVersion       Int       @default(0)
+  emailVerifiedAt    DateTime?
+  termsAcceptedAt    DateTime?
+  termsVersion       String?
+  marketingConsent   Boolean   @default(false)
+  marketingConsentAt DateTime?
+  lastLoginAt        DateTime?
+  /// Private note for staff (customer service).
+  staffNote          String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  addresses Address[]
-  cart      Cart?
-  orders    Order[]
+  addresses   Address[]
+  cart        Cart?
+  orders      Order[]
+  authTokens  AuthToken[]
+  staffRoles  StaffRole[]
+  auditEvents AuditEvent[]
+  wishlist    WishlistItem[]
+  enquiries   Enquiry[]
+  returns     ReturnRequest[]
+  orgMember   OrgMember?
+  kitDesigns  KitDesign[]
+}
+
+/// One-time links (password reset, email verification, staff invitation).
+/// Only a SHA-256 hash of the token is stored.
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+}
+
+/// A named set of admin permissions (see src/config/permissions.js).
+model StaffRole {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  permissions String[]
+  /// System roles (Super admin) can't be deleted or emptied.
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+}
+
+/// Append-only record of admin actions.
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorEmail String?
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([entityType, entityId])
+  @@index([actorId])
 }
 
 model Address {
@@ -90,6 +300,51 @@ model Category {
   products Product[]
 }
 
+/// Sport a product is for (Football, Rugby, …).
+model Sport {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+/// A product range or line (e.g. a training range).
+model Range {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products Product[]
+}
+
+/// A curated group of products, e.g. "New season". Shown only when published.
+model Collection {
+  id          String        @id @default(cuid())
+  name        String        @unique
+  slug        String        @unique
+  description String?
+  imageUrl    String?
+  sortOrder   Int           @default(0)
+  status      ContentStatus @default(DRAFT)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  products Product[]
+}
+
 model Brand {
   id        String   @id @default(cuid())
   name      String   @unique
@@ -101,29 +356,46 @@ model Brand {
 }
 
 model Product {
-  id                  String   @id @default(cuid())
+  id                  String        @id @default(cuid())
   name                String
-  slug                String   @unique
+  slug                String        @unique
   description         String?
   categoryId          String
   brandId             String?
+  rangeId             String?
+  shortDescription    String?
+  /// Washing and care advice shown on the product page.
+  careInstructions    String?
+  /// Slug of the matching size guide at /size-guide/<slug>.
+  sizeGuideSlug       String?
+  metaTitle           String?
+  metaDescription     String?
+  audiences           Audience[]
+  status              ProductStatus @default(DRAFT)
+  /// For SCHEDULED products: when they go live.
+  publishAt           DateTime?
   /// Selling price in pence.
   pricePence          Int
   /// Original price in pence, shown crossed out when on sale.
   compareAtPricePence Int?
-  isActive            Boolean  @default(true)
-  isFeatured          Boolean  @default(false)
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  isFeatured          Boolean       @default(false)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
 
-  category Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  brand    Brand?         @relation(fields: [brandId], references: [id], onDelete: SetNull)
-  colors   ProductColor[]
-  media    ProductMedia[]
+  category     Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand        Brand?         @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  range        Range?         @relation(fields: [rangeId], references: [id], onDelete: SetNull)
+  sports       Sport[]
+  collections  Collection[]
+  colors       ProductColor[]
+  media        ProductMedia[]
+  wishlistedBy WishlistItem[]
 
   @@index([categoryId])
   @@index([brandId])
-  @@index([isActive, isFeatured])
+  @@index([rangeId])
+  @@index([status, publishAt])
+  @@index([isFeatured])
 }
 
 /// A colour of a product. Each colour has its own photos and its own sizes.
@@ -154,9 +426,10 @@ model Variant {
   pricePence Int?
   sortOrder  Int    @default(0)
 
-  color      ProductColor @relation(fields: [colorId], references: [id], onDelete: Cascade)
-  cartItems  CartItem[]
-  orderItems OrderItem[]
+  color          ProductColor    @relation(fields: [colorId], references: [id], onDelete: Cascade)
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  stockMovements StockMovement[]
 
   @@unique([colorId, size])
 }
@@ -233,19 +506,39 @@ model Order {
   shipPhone    String?
 
   /// Stripe Checkout Session id (cs_...), set when checkout starts.
-  stripeSessionId String?   @unique
+  channel         SalesChannel  @default(B2C)
+  paymentStatus   PaymentStatus @default(UNPAID)
+  shipmentStatus  ShipmentState @default(UNFULFILLED)
+  /// Delivery service chosen at checkout (name copied at the time).
+  shippingMethod  String?
+  promotionCode   String?
+  promotionId     String?
+  orgId           String?
+  /// For B2B orders made from an accepted quote.
+  quoteId         String?       @unique
+  /// Purchase order number or notes from an organisation.
+  customerNote    String?
+  stripeSessionId String?       @unique
   paymentProvider String?
   /// Stripe PaymentIntent id (pi_...) once paid; use it to find the payment in Stripe.
   paymentRef      String?
   paidAt          DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
-  user  User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  items OrderItem[]
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  shipments      Shipment[]
+  refunds        Refund[]
+  returns        ReturnRequest[]
+  stockMovements StockMovement[]
+  promotion      Promotion?      @relation(fields: [promotionId], references: [id], onDelete: SetNull)
+  org            Organization?   @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  quote          Quote?          @relation(fields: [quoteId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([status, createdAt])
+  @@index([orgId])
 }
 
 /// Product details are copied at purchase time so the order stays correct
@@ -268,4 +561,486 @@ model OrderItem {
   variant Variant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
 
   @@index([orderId])
+}
+
+// ─── Content (CMS) ────────────────────────────────────────
+
+/// Homepage slides and the announcement bar. placement: "home-hero" | "announcement".
+model Banner {
+  id        String        @id @default(cuid())
+  placement String        @default("home-hero")
+  eyebrow   String?
+  title     String
+  text      String?
+  ctaLabel  String?
+  ctaUrl    String?
+  imageUrl  String?
+  videoUrl  String?
+  sortOrder Int           @default(0)
+  status    ContentStatus @default(DRAFT)
+  startsAt  DateTime?
+  endsAt    DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([placement, status])
+}
+
+/// Simple content pages at /p/<slug>. body uses a small safe text format (see client).
+model Page {
+  id              String        @id @default(cuid())
+  slug            String        @unique
+  title           String
+  body            String        @default("")
+  metaTitle       String?
+  metaDescription String?
+  status          ContentStatus @default(DRAFT)
+  publishedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+/// Editable links. menu: "header" | "footer-information" | "footer-services" | "footer-legal".
+model NavLink {
+  id        String   @id @default(cuid())
+  menu      String
+  label     String
+  url       String
+  sortOrder Int      @default(0)
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([menu, sortOrder])
+}
+
+// ─── Phase 2: customer shopping ───────────────────────────
+
+model WishlistItem {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+}
+
+/// Delivery services offered at checkout.
+model ShippingMethod {
+  id            String   @id @default(cuid())
+  name          String
+  description   String?
+  pricePence    Int
+  /// Free when the bag (after discounts) reaches this amount.
+  freeOverPence Int?
+  minDays       Int?
+  maxDays       Int?
+  sortOrder     Int      @default(0)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// Discount codes. value = percent (PERCENT) or pence (FIXED); ignored for FREE_SHIPPING.
+model Promotion {
+  id               String        @id @default(cuid())
+  code             String        @unique
+  description      String?
+  type             PromotionType
+  value            Int           @default(0)
+  minSpendPence    Int?
+  maxDiscountPence Int?
+  startsAt         DateTime?
+  endsAt           DateTime?
+  maxUses          Int?
+  perCustomerLimit Int?
+  usedCount        Int           @default(0)
+  isActive         Boolean       @default(true)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  orders Order[]
+}
+
+/// Contact form messages.
+model Enquiry {
+  id          String        @id @default(cuid())
+  reference   String        @unique
+  userId      String?
+  name        String
+  email       String
+  topic       String
+  orderNumber String?
+  message     String
+  status      EnquiryStatus @default(OPEN)
+  staffNote   String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  subscribed     Boolean   @default(true)
+  source         String    @default("footer")
+  consentText    String
+  consentAt      DateTime  @default(now())
+  unsubscribedAt DateTime?
+  /// For the one-click unsubscribe link.
+  token          String    @unique
+  createdAt      DateTime  @default(now())
+}
+
+// ─── Phase 3: admin operations ────────────────────────────
+
+/// Every change to a size's stock, with the reason. Never edited or deleted.
+model StockMovement {
+  id         String      @id @default(cuid())
+  variantId  String
+  change     Int
+  stockAfter Int
+  reason     StockReason
+  note       String?
+  orderId    String?
+  actorId    String?
+  createdAt  DateTime    @default(now())
+
+  variant Variant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([variantId, createdAt])
+  @@index([createdAt])
+}
+
+model Shipment {
+  id             String    @id @default(cuid())
+  orderId        String
+  carrier        String
+  trackingNumber String?
+  trackingUrl    String?
+  /// [{ orderItemId, quantity }] – what went in this parcel.
+  items          Json
+  shippedAt      DateTime  @default(now())
+  deliveredAt    DateTime?
+  createdById    String?
+  createdAt      DateTime  @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model Refund {
+  id          String       @id @default(cuid())
+  orderId     String
+  amountPence Int
+  reason      String
+  status      RefundStatus @default(PENDING)
+  /// Stripe refund id (re_...).
+  providerRef String?
+  returnId    String?
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  order  Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  return ReturnRequest? @relation(fields: [returnId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model ReturnRequest {
+  id           String       @id @default(cuid())
+  reference    String       @unique
+  orderId      String
+  userId       String?
+  /// "return" or "exchange"
+  type         String       @default("return")
+  reason       String
+  details      String?
+  /// [{ orderItemId, quantity }]
+  items        Json
+  status       ReturnStatus @default(REQUESTED)
+  decisionNote String?
+  restocked    Boolean      @default(false)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  refunds Refund[]
+
+  @@index([status, createdAt])
+  @@index([orderId])
+}
+
+// ─── Phase 4: clubs and organisations (B2B) ───────────────
+
+model Organization {
+  id           String    @id @default(cuid())
+  name         String
+  type         String
+  website      String?
+  regNumber    String?
+  address      String
+  phone        String?
+  contactName  String
+  contactRole  String?
+  contactEmail String
+  sports       String?
+  teamCount    Int?
+  notes        String?
+  status       OrgStatus @default(PENDING)
+  reviewNote   String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  members      OrgMember[]
+  invitations  OrgInvitation[]
+  teams        Team[]
+  bulkRequests BulkRequest[]
+  quotes       Quote[]
+  orders       Order[]
+  kitDesigns   KitDesign[]
+
+  @@index([status])
+}
+
+/// A user belongs to at most one organisation.
+model OrgMember {
+  id        String   @id @default(cuid())
+  orgId     String
+  userId    String   @unique
+  role      OrgRole
+  createdAt DateTime @default(now())
+
+  org  Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model OrgInvitation {
+  id         String    @id @default(cuid())
+  orgId      String
+  email      String
+  role       OrgRole
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  acceptedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId])
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  orgId     String
+  name      String
+  sport     String
+  ageGroup  String?
+  season    String?
+  notes     String?
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org          Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members      TeamMember[]
+  bulkRequests BulkRequest[]
+  kitDesigns   KitDesign[]
+
+  @@index([orgId])
+}
+
+/// Roster entry. Only what's needed for kit: name, number and size.
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  name      String
+  number    String?
+  size      String?
+  createdAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+}
+
+model BulkRequest {
+  id            String        @id @default(cuid())
+  reference     String        @unique
+  orgId         String
+  teamId        String?
+  createdById   String?
+  status        RequestStatus @default(DRAFT)
+  requestedDate DateTime?
+  notes         String?
+  /// [{ description, colour, size, quantity, productId?, playerName?, playerNumber? }]
+  lines         Json
+  submittedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  org    Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  team   Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  quotes Quote[]
+
+  @@index([orgId, status])
+}
+
+/// A priced proposal. Revisions are new rows with the same number and version + 1.
+model Quote {
+  id            String      @id @default(cuid())
+  number        String
+  version       Int         @default(1)
+  orgId         String?
+  /// For quotes to individual customers (e.g. a Kit Builder design).
+  userId        String?
+  bulkRequestId String?
+  kitDesignId   String?
+  status        QuoteStatus @default(DRAFT)
+  /// [{ description, size?, quantity, unitPricePence }]
+  lines         Json
+  shippingPence Int         @default(0)
+  discountPence Int         @default(0)
+  subtotalPence Int         @default(0)
+  totalPence    Int         @default(0)
+  notes         String?
+  terms         String?
+  issuedAt      DateTime?
+  expiresAt     DateTime?
+  respondedAt   DateTime?
+  respondedById String?
+  responseNote  String?
+  createdById   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  org         Organization? @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  bulkRequest BulkRequest?  @relation(fields: [bulkRequestId], references: [id], onDelete: SetNull)
+  kitDesign   KitDesign?    @relation(fields: [kitDesignId], references: [id], onDelete: SetNull)
+  order       Order?
+
+  @@unique([number, version])
+  @@index([orgId, status])
+  @@index([userId])
+}
+
+// ─── Phase 5: Kit Builder on the server ───────────────────
+
+/// Staff settings for Kit Builder items. kind: SPORT | PRODUCT | DESIGN | COLOURWAY; key = its slug
+/// (products use "sport/product"). Items without a row use the defaults.
+model KitOption {
+  id             String   @id @default(cuid())
+  kind           String
+  key            String
+  isActive       Boolean  @default(true)
+  minQuantity    Int?
+  priceFromPence Int?
+  leadTimeNote   String?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([kind, key])
+}
+
+/// A saved Kit Builder design. config holds colours, logos, text and roster.
+model KitDesign {
+  id            String    @id @default(cuid())
+  reference     String    @unique
+  userId        String
+  orgId         String?
+  teamId        String?
+  name          String
+  sport         String
+  product       String
+  design        String
+  colourway     String
+  config        Json
+  status        KitStatus @default(DRAFT)
+  /// Increases each time it is submitted; the submitted config is kept in KitDesignVersion.
+  version       Int       @default(0)
+  contactName   String?
+  contactEmail  String?
+  contactPhone  String?
+  requestedDate DateTime?
+  notes         String?
+  submittedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  org      Organization?      @relation(fields: [orgId], references: [id], onDelete: SetNull)
+  team     Team?              @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  versions KitDesignVersion[]
+  artwork  KitArtwork[]
+  activity KitActivity[]
+  quotes   Quote[]
+
+  @@index([userId, updatedAt])
+  @@index([status, submittedAt])
+}
+
+/// Frozen copy of a design as submitted (never edited).
+model KitDesignVersion {
+  id        String   @id @default(cuid())
+  designId  String
+  version   Int
+  config    Json
+  /// Kit Builder settings (minimums, prices) at the time, for the record.
+  options   Json?
+  createdAt DateTime @default(now())
+
+  design KitDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@unique([designId, version])
+}
+
+/// An uploaded logo or sponsor artwork. The original file is kept for production.
+model KitArtwork {
+  id         String        @id @default(cuid())
+  designId   String
+  kind       String        @default("club-logo")
+  filename   String
+  mimeType   String
+  bytes      Int
+  width      Int?
+  height     Int?
+  url        String
+  publicId   String?
+  status     ArtworkStatus @default(PENDING)
+  reviewNote String?
+  createdAt  DateTime      @default(now())
+
+  design KitDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@index([designId])
+}
+
+/// Status changes and messages on a kit request. internal = staff-only note.
+model KitActivity {
+  id         String     @id @default(cuid())
+  designId   String
+  actorId    String?
+  actorName  String?
+  isStaff    Boolean    @default(false)
+  internal   Boolean    @default(false)
+  fromStatus KitStatus?
+  toStatus   KitStatus?
+  message    String?
+  createdAt  DateTime   @default(now())
+
+  design KitDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  @@index([designId, createdAt])
 }

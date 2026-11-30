@@ -6,7 +6,7 @@ const EXPIRES_IN_DAYS = 7
 if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is not set in .env')
 
 export function signToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, {
+  return jwt.sign({ sub: user.id, role: user.role, tv: user.tokenVersion ?? 0 }, process.env.JWT_SECRET, {
     expiresIn: `${EXPIRES_IN_DAYS}d`,
   })
 }
@@ -42,6 +42,6 @@ export function clearAuthCookie(res) {
 // Never send passwordHash to the client.
 export function publicUser(user) {
   // eslint-disable-next-line no-unused-vars
-  const { passwordHash, ...rest } = user
+  const { passwordHash, tokenVersion, staffRoles, ...rest } = user
   return rest
 }

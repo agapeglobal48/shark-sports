@@ -1,3 +1,4 @@
+import { liveProductWhere } from '../utils/visibility.js'
 import { prisma } from '../config/db.js'
 import { AppError } from '../utils/AppError.js'
 import { uniqueSlug } from '../utils/slug.js'
@@ -12,7 +13,7 @@ export async function listCategories(req, res) {
   const categories = await cached('categories', 5 * 60_000, async () => {
     const rows = await prisma.category.findMany({
       orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
-      include: { _count: { select: { products: { where: { isActive: true } } } } },
+      include: { _count: { select: { products: { where: liveProductWhere() } } } },
     })
     return rows.map(({ _count, ...c }) => ({ ...c, productCount: _count.products }))
   })

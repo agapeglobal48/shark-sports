@@ -9,6 +9,11 @@ import catalogRoutes from './routes/catalog.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import checkoutRoutes, { stripeWebhook } from './routes/checkout.routes.js'
 import seoRoutes from './routes/seo.routes.js'
+import { publicCms } from './routes/cms.routes.js'
+import accountRoutes from './routes/account.routes.js'
+import supportRoutes from './routes/support.routes.js'
+import businessRoutes from './routes/business.routes.js'
+import kitRoutes from './routes/kit.routes.js'
 import { notFound, errorHandler } from './middleware/error.js'
 
 const app = express()
@@ -33,6 +38,11 @@ app.get('/api/health', (req, res) => {
 
 app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
+app.use('/api/cms', publicCms)
+app.use('/api/account', accountRoutes)
+app.use('/api/business', businessRoutes)
+app.use('/api/kit', kitRoutes)
+app.use('/api', supportRoutes)
 app.use('/api', checkoutRoutes)
 app.use('/api', catalogRoutes)
 app.use(seoRoutes)

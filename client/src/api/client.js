@@ -23,6 +23,10 @@ const get = (url, params) => http.get(url, { params }).then((r) => r.data)
 const post = (url, body) => http.post(url, body).then((r) => r.data)
 const patch = (url, body) => http.patch(url, body).then((r) => r.data)
 const del = (url) => http.delete(url).then((r) => r.data)
+const put = (url, body) => http.put(url, body).then((r) => r.data)
+
+// Plain helpers for the account, business portal, Kit Builder and admin pages.
+export const call = { get, post, patch, put, del }
 
 // Admin-only calls (the server rejects them for anyone else).
 export const adminApi = {
@@ -63,6 +67,33 @@ export const adminApi = {
   createBrand: (body) => post('/brands', body).then((d) => d.brand),
   updateBrand: (id, body) => patch(`/brands/${id}`, body).then((d) => d.brand),
   deleteBrand: (id) => del(`/brands/${id}`),
+
+  // Sports, ranges and collections share one shape: adminApi.taxonomy('sports').list() etc.
+  taxonomy: (kind) => ({
+    list: () => get(`/${kind}`, { all: '1' }).then((d) => d[kind]),
+    create: (body) => post(`/${kind}`, body),
+    update: (id, body) => patch(`/${kind}/${id}`, body),
+    remove: (id) => del(`/${kind}/${id}`),
+  }),
+
+  // Staff, roles and audit log
+  staff: () => get('/admin/staff'),
+  inviteStaff: (body) => post('/admin/staff/invite', body),
+  updateStaff: (id, body) => patch(`/admin/staff/${id}`, body).then((d) => d.staff),
+  resendInvite: (id) => post(`/admin/staff/${id}/resend-invite`),
+  roles: () => get('/admin/roles'),
+  createRole: (body) => post('/admin/roles', body).then((d) => d.role),
+  updateRole: (id, body) => patch(`/admin/roles/${id}`, body).then((d) => d.role),
+  deleteRole: (id) => del(`/admin/roles/${id}`),
+  audit: (params) => get('/admin/audit', params),
+
+  // Content (CMS): kind is 'banners' | 'pages' | 'links'
+  content: (kind) => ({
+    list: () => get(`/admin/content/${kind}`),
+    create: (body) => post(`/admin/content/${kind}`, body),
+    update: (id, body) => patch(`/admin/content/${kind}/${id}`, body),
+    remove: (id) => del(`/admin/content/${kind}/${id}`),
+  }),
 }
 
 export const api = {
@@ -71,10 +102,19 @@ export const api = {
   brands: () => get('/brands').then((d) => d.brands),
   products: (params) => get('/products', params),
   product: (slug) => get(`/products/${encodeURIComponent(slug)}`).then((d) => d.product),
+  related: (slug) => get(`/products/${encodeURIComponent(slug)}/related`).then((d) => d.products),
+  sports: () => get('/sports').then((d) => d.sports),
+  ranges: () => get('/ranges').then((d) => d.ranges),
+  collections: () => get('/collections').then((d) => d.collections),
+
+  // Content managed in the admin
+  site: () => get('/cms/site'),
+  page: (slug) => get(`/cms/pages/${encodeURIComponent(slug)}`).then((d) => d.page),
 
   // Checkout & orders
   checkoutConfig: () => get('/checkout/config'),
-  startCheckout: (items) => post('/checkout', { items }), // → { url, orderNumber }
+  bagQuote: (body) => post('/checkout/quote', body),
+  startCheckout: (items, options = {}) => post('/checkout', { items, ...options }), // → { url, orderNumber }
   checkoutSession: (sessionId) => get(`/checkout/session/${encodeURIComponent(sessionId)}`).then((d) => d.order),
   myOrders: () => get('/orders/mine').then((d) => d.orders),
 
@@ -83,4 +123,9 @@ export const api = {
   login: (body) => post('/auth/login', body).then((d) => d.user),
   register: (body) => post('/auth/register', body).then((d) => d.user),
   logout: () => post('/auth/logout'),
+  forgotPassword: (email) => post('/auth/forgot-password', { email }),
+  resetPassword: (token, password) => post('/auth/reset-password', { token, password }),
+  verifyEmail: (token) => post('/auth/verify-email', { token }),
+  resendVerification: () => post('/auth/resend-verification'),
+  updatePreferences: (body) => patch('/auth/preferences', body),
 }

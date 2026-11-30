@@ -1,3 +1,4 @@
+import { liveProductWhere } from '../utils/visibility.js'
 import { Router } from 'express'
 import { prisma } from '../config/db.js'
 import { cached } from '../utils/cache.js'
@@ -17,8 +18,8 @@ router.get('/sitemap.xml', async (req, res) => {
   const base = site()
   const xml = await cached('sitemap', 60 * 60_000, async () => {
     const [categories, products] = await Promise.all([
-      prisma.category.findMany({ where: { products: { some: { isActive: true } } }, select: { slug: true, updatedAt: true } }),
-      prisma.product.findMany({ where: { isActive: true }, select: { slug: true, updatedAt: true }, orderBy: { updatedAt: 'desc' } }),
+      prisma.category.findMany({ where: { products: { some: liveProductWhere() } }, select: { slug: true, updatedAt: true } }),
+      prisma.product.findMany({ where: liveProductWhere(), select: { slug: true, updatedAt: true }, orderBy: { updatedAt: 'desc' } }),
     ])
     const urls = [
       ...STATIC_PAGES.map((p) => ({ loc: base + p })),

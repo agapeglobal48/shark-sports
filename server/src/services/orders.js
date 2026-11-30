@@ -1,8 +1,14 @@
 import crypto from 'node:crypto'
 import { prisma } from '../config/db.js'
 import { stripe } from '../config/stripe.js'
-import { SHIPPING, shippingFor, CHECKOUT_EXPIRES_MINUTES } from '../config/shop.js'
+import { SHIPPING, CHECKOUT_EXPIRES_MINUTES } from '../config/shop.js'
 import { AppError } from '../utils/AppError.js'
+import { quoteBag } from './pricing.js'
+import { moveStock } from './stock.js'
+import { orderConfirmed } from './notify.js'
+
+// Same rule as liveProductWhere(), for a product already loaded.
+const isLive = (p) => p.status === 'PUBLISHED' || (p.status === 'SCHEDULED' && p.publishAt && p.publishAt <= new Date())
 
 const CLIENT_URL = () => process.env.CLIENT_URL || 'http://localhost:5173'
 
@@ -32,7 +38,7 @@ export async function priceBag(items) {
         select: {
           name: true,
           media: { where: { type: 'IMAGE' }, orderBy: { sortOrder: 'asc' }, take: 1, select: { url: true } },
-          product: { select: { name: true, slug: true, pricePence: true, isActive: true } },
+          product: { select: { name: true, slug: true, pricePence: true, status: true, publishAt: true } },
         },
       },
     },
@@ -43,7 +49,7 @@ export async function priceBag(items) {
   const lines = []
   for (const [variantId, quantity] of qty) {
     const v = byId.get(variantId)
-    if (!v || !v.color.product.isActive) {
+    if (!v || !isLive(v.color.product)) {
       problems.push({ variantId, available: 0, message: 'No longer available' })
       continue
     }
@@ -74,12 +80,15 @@ export async function priceBag(items) {
   return lines
 }
 
-/** Creates a PENDING order and a Stripe Checkout Session for it. Returns the Stripe URL. */
-export async function startCheckout(items, user) {
+/**
+ * Creates a PENDING order and a Stripe Checkout Session for it. Returns the Stripe URL.
+ * options: { shippingMethodId, promoCode }
+ */
+export async function startCheckout(items, user, { shippingMethodId, promoCode } = {}) {
   stripe() // fail fast with a clear message if Stripe keys are missing
-  const lines = await priceBag(items)
-  const subtotalPence = lines.reduce((n, l) => n + l.unitPricePence * l.quantity, 0)
-  const shippingPence = shippingFor(subtotalPence)
+  const quote = await quoteBag(items, { shippingMethodId, promoCode, user })
+  if (quote.promotion?.error) throw new AppError(400, quote.promotion.error, { promoCode: quote.promotion.error })
+  const { lines, subtotalPence, discountPence, shippingPence, totalPence, shippingMethod } = quote
 
   let order
   for (let attempt = 0; !order; attempt++) {
@@ -91,7 +100,12 @@ export async function startCheckout(items, user) {
           email: user?.email ?? null,
           subtotalPence,
           shippingPence,
-          totalPence: subtotalPence + shippingPence,
+          discountPence,
+          totalPence,
+          shippingMethod: shippingMethod.name,
+          promotionCode: quote.promotion?.code ?? null,
+          promotionId: quote.promotion?.id ?? null,
+          paymentStatus: 'PENDING',
           paymentProvider: 'stripe',
           items: { create: lines },
         },
@@ -104,6 +118,11 @@ export async function startCheckout(items, user) {
 
   let session
   try {
+    // A discount is passed to Stripe as a one-off coupon for exactly this amount.
+    const coupon =
+      discountPence > 0
+        ? await stripe().coupons.create({ amount_off: discountPence, currency: 'gbp', duration: 'once', name: quote.promotion.code }, { idempotencyKey: `coupon-${order.id}` })
+        : null
     session = await stripe().checkout.sessions.create(
       {
         mode: 'payment',
@@ -128,11 +147,12 @@ export async function startCheckout(items, user) {
           {
             shipping_rate_data: {
               type: 'fixed_amount',
-              display_name: shippingPence === 0 ? 'Free UK delivery' : 'Standard UK delivery',
+              display_name: shippingPence === 0 ? `${shippingMethod.name} (free)` : shippingMethod.name,
               fixed_amount: { amount: shippingPence, currency: 'gbp' },
             },
           },
         ],
+        ...(coupon && { discounts: [{ coupon: coupon.id }] }),
         phone_number_collection: { enabled: true },
         metadata: { orderId: order.id, orderNumber: order.orderNumber },
         payment_intent_data: { metadata: { orderId: order.id, orderNumber: order.orderNumber } },
@@ -173,6 +193,7 @@ export async function fulfilSession(session) {
         where: { id: orderId, status: 'PENDING' },
         data: {
           status: 'PAID',
+          paymentStatus: 'PAID',
           paidAt: new Date(),
           email: customer.email ?? undefined,
           shipFullName: ship?.name ?? customer.name ?? null,
@@ -189,16 +210,20 @@ export async function fulfilSession(session) {
       })
       if (count === 0) return false // already handled
 
-      // Take everything out of stock in one statement (never below zero).
-      await tx.$executeRaw`
-        UPDATE "Variant" v
-        SET stock = GREATEST(v.stock - oi.quantity, 0)
-        FROM "OrderItem" oi
-        WHERE oi."orderId" = ${orderId} AND oi."variantId" = v.id`
-      return true
+      // Take everything out of stock, recording each sale in the stock history.
+      const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } })
+      for (const item of order.items) {
+        if (item.variantId) await moveStock(tx, { variantId: item.variantId, change: -item.quantity, reason: 'SALE', orderId })
+      }
+      if (order.promotionId) await tx.promotion.update({ where: { id: order.promotionId }, data: { usedCount: { increment: 1 } } })
+      return order
     },
     { timeout: 20_000, maxWait: 10_000 },
-  )
+  ).then(async (order) => {
+    if (!order) return false
+    await orderConfirmed(await prisma.order.findUnique({ where: { id: order.id }, include: { items: true } }))
+    return true
+  })
 }
 
 /** An unpaid checkout timed out: mark the order cancelled. */

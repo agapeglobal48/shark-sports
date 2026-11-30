@@ -81,6 +81,8 @@ for (const [i, d] of demo.entries()) {
       pricePence: d.price,
       compareAtPricePence: d.was ?? null,
       isFeatured: !!d.featured,
+      // Demo products are live straight away (new products start as drafts).
+      status: 'PUBLISHED',
       colors: { create: colors },
     },
   })

@@ -1,3 +1,4 @@
+import { liveProductWhere } from '../utils/visibility.js'
 import { prisma } from '../config/db.js'
 import { uniqueSlug } from '../utils/slug.js'
 import { pick } from '../utils/query.js'
@@ -11,7 +12,7 @@ export async function listBrands(req, res) {
   const brands = await cached('brands', 5 * 60_000, async () => {
     const rows = await prisma.brand.findMany({
       orderBy: { name: 'asc' },
-      include: { _count: { select: { products: { where: { isActive: true } } } } },
+      include: { _count: { select: { products: { where: liveProductWhere() } } } },
     })
     return rows.map(({ _count, ...b }) => ({ ...b, productCount: _count.products }))
   })

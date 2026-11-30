@@ -1,10 +1,15 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import Home from './pages/Home.jsx'
 import Shop from './pages/Shop.jsx'
 import Product from './pages/Product.jsx'
-import { Login, Register } from './pages/Auth.jsx'
+import { ForgotPassword, Login, Register, ResetPassword, VerifyEmail } from './pages/Auth.jsx'
+import ContentPage from './pages/ContentPage.jsx'
+import AccountOrder, { OrderReceipt } from './pages/AccountOrder.jsx'
+import Business, { BusinessJoin } from './pages/Business.jsx'
+import KitDesigns, { KitDesignDetail } from './pages/KitDesigns.jsx'
+import Unsubscribe from './pages/Unsubscribe.jsx'
 import Account from './pages/Account.jsx'
 import NotFound from './pages/NotFound.jsx'
 import { CheckoutCancelled, CheckoutSuccess } from './pages/Checkout.jsx'
@@ -14,7 +19,7 @@ import Returns from './pages/Returns.jsx'
 import Cookies from './pages/Cookies.jsx'
 import Delivery from './pages/Delivery.jsx'
 import Contact from './pages/Contact.jsx'
-import KitDesigner from './pages/KitDesigner.jsx'
+import KitBuilder, { KitCustomise, LockerRoom } from './pages/KitBuilder.jsx'
 import ClubShop from './pages/ClubShop.jsx'
 import SizeGuide from './pages/SizeGuide.jsx'
 import SizeGuideProduct from './pages/SizeGuideProduct.jsx'
@@ -30,6 +35,27 @@ const ProductEditor = lazy(() => import('./admin/ProductEditor.jsx'))
 const Taxonomy = lazy(() => import('./admin/Taxonomy.jsx'))
 const AdminOrders = lazy(() => import('./admin/Orders.jsx'))
 const AdminOrderDetail = lazy(() => import('./admin/Orders.jsx').then((m) => ({ default: m.OrderDetail })))
+const AdminContent = lazy(() => import('./admin/Content.jsx'))
+const AdminStaff = lazy(() => import('./admin/Staff.jsx'))
+const AdminAudit = lazy(() => import('./admin/Audit.jsx'))
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })))
+const ops = () => import('./admin/Ops.jsx')
+const b2b = () => import('./admin/B2B.jsx')
+const kitAdmin = () => import('./admin/KitAdmin.jsx')
+const AdminInventory = named(ops, 'Inventory')
+const AdminReturns = named(ops, 'Returns')
+const AdminCustomers = named(ops, 'Customers')
+const AdminMessages = named(ops, 'Messages')
+const AdminDiscounts = named(ops, 'Discounts')
+const AdminDelivery = named(ops, 'Delivery')
+const AdminReports = lazy(() => import('./admin/Reports.jsx'))
+const AdminClubs = named(b2b, 'Organisations')
+const AdminBulk = named(b2b, 'BulkRequests')
+const AdminQuotes = named(b2b, 'Quotes')
+const AdminQuoteEditor = named(b2b, 'QuoteEditor')
+const AdminKitRequests = named(kitAdmin, 'KitRequests')
+const AdminKitRequest = named(kitAdmin, 'KitRequestDetail')
+const AdminKitSettings = named(kitAdmin, 'KitSettings')
 
 export default function App() {
   return (
@@ -41,7 +67,18 @@ export default function App() {
         <Route path="product/:slug" element={<Product />} />
         <Route path="login" element={<Login />} />
         <Route path="register" element={<Register />} />
+        <Route path="forgot-password" element={<ForgotPassword />} />
+        <Route path="reset-password" element={<ResetPassword />} />
+        <Route path="verify-email" element={<VerifyEmail />} />
+        <Route path="p/:slug" element={<ContentPage />} />
         <Route path="account" element={<Account />} />
+        <Route path="account/orders/:orderNumber" element={<AccountOrder />} />
+        <Route path="account/kit" element={<KitDesigns />} />
+        <Route path="account/kit/:id" element={<KitDesignDetail />} />
+        <Route path="business" element={<Business />} />
+        <Route path="business/join" element={<BusinessJoin />} />
+        <Route path="business/:section" element={<Business />} />
+        <Route path="newsletter/unsubscribe" element={<Unsubscribe />} />
         <Route path="checkout/success" element={<CheckoutSuccess />} />
         <Route path="checkout/cancelled" element={<CheckoutCancelled />} />
         <Route path="privacy" element={<Privacy />} />
@@ -50,7 +87,13 @@ export default function App() {
         <Route path="cookies" element={<Cookies />} />
         <Route path="delivery" element={<Delivery />} />
         <Route path="contact" element={<Contact />} />
-        <Route path="kit-designer" element={<KitDesigner />} />
+        <Route path="kit-builder" element={<KitBuilder />} />
+        <Route path="kit-builder/locker-room" element={<LockerRoom />} />
+        <Route path="kit-builder/:sport" element={<KitBuilder />} />
+        <Route path="kit-builder/:sport/:product" element={<KitBuilder />} />
+        <Route path="kit-builder/:sport/:product/:design" element={<KitBuilder />} />
+        <Route path="kit-builder/:sport/:product/:design/:colourway" element={<KitCustomise />} />
+        <Route path="kit-designer" element={<Navigate to="/kit-builder" replace />} />
         <Route path="club-shop" element={<ClubShop />} />
         <Route path="photo-wall" element={<PhotoWall />} />
         <Route path="size-guide" element={<SizeGuide />} />
@@ -59,6 +102,9 @@ export default function App() {
         <Route path="help" element={<Help />} />
         <Route path="*" element={<NotFound />} />
       </Route>
+
+      {/* Printable receipt without the shop header and footer */}
+      <Route path="account/orders/:orderNumber/receipt" element={<OrderReceipt />} />
 
       <Route
         path="admin"
@@ -75,6 +121,24 @@ export default function App() {
         <Route path="orders" element={<AdminOrders />} />
         <Route path="orders/:id" element={<AdminOrderDetail />} />
         <Route path="categories" element={<Taxonomy />} />
+        <Route path="content" element={<AdminContent />} />
+        <Route path="staff" element={<AdminStaff />} />
+        <Route path="audit" element={<AdminAudit />} />
+        <Route path="inventory" element={<AdminInventory />} />
+        <Route path="returns" element={<AdminReturns />} />
+        <Route path="customers" element={<AdminCustomers />} />
+        <Route path="messages" element={<AdminMessages />} />
+        <Route path="discounts" element={<AdminDiscounts />} />
+        <Route path="delivery" element={<AdminDelivery />} />
+        <Route path="reports" element={<AdminReports />} />
+        <Route path="clubs" element={<AdminClubs />} />
+        <Route path="bulk-requests" element={<AdminBulk />} />
+        <Route path="quotes" element={<AdminQuotes />} />
+        <Route path="quotes/new" element={<AdminQuoteEditor />} />
+        <Route path="quotes/:id" element={<AdminQuoteEditor />} />
+        <Route path="kit-requests" element={<AdminKitRequests />} />
+        <Route path="kit-requests/:id" element={<AdminKitRequest />} />
+        <Route path="kit-settings" element={<AdminKitSettings />} />
       </Route>
     </Routes>
   )

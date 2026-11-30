@@ -14,7 +14,7 @@ const STEPS = [
 ]
 
 const TILES = [
-  { icon: Palette, title: 'Kit Designer', text: 'Create your club kit in minutes.', to: '/kit-designer' },
+  { icon: Palette, title: 'Kit Builder', text: 'Create your club kit in minutes.', to: '/kit-builder' },
   { icon: Ruler, title: 'Size guide', text: 'Check sizes before anyone orders.', to: '/size-guide' },
   { icon: Shirt, title: 'Shop the range', text: 'Browse hoodies, jerseys and more.', to: '/shop' },
   { icon: MessageCircle, title: 'Ask us anything', text: "Questions? We're happy to help.", to: '/contact' },
@@ -22,7 +22,7 @@ const TILES = [
 
 function Banner({ title, children, position = 'center' }) {
   return (
-    <section className="relative overflow-hidden border-b border-line">
+    <section className="relative overflow-hidden border-b border-line bg-ink">
       <img src={HERO_VIDEO.poster} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" style={{ objectPosition: position }} />
       <div className="absolute inset-0 bg-linear-to-r from-ink via-ink/85 to-ink/30" />
       <div className="container-x relative py-16 md:py-24">
@@ -97,7 +97,7 @@ export default function ClubShop() {
         <span className="text-bone">Club Shop</span>
       </nav>
 
-      <section className="relative overflow-hidden border-y border-line">
+      <section className="relative overflow-hidden border-y border-line bg-ink">
         <img src={HERO_VIDEO.poster} alt="" className="absolute inset-0 h-full w-full object-cover opacity-40" />
         <div className="absolute inset-0 bg-linear-to-r from-ink via-ink/80 to-ink/20" />
         <div className="container-x relative py-16 md:py-24">
@@ -117,7 +117,7 @@ export default function ClubShop() {
             <span>Set up a club shop</span>
             <ArrowRight size={16} />
           </Link>
-          <Link to="/kit-designer" className="btn btn-ghost">
+          <Link to="/kit-builder" className="btn btn-ghost">
             <span>Design your kit first</span>
           </Link>
         </div>

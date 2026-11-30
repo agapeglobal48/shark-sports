@@ -25,12 +25,12 @@ export function ProductTile({ product, small = false }) {
 export function KitDesignerCta() {
   return (
     <section className="container-x py-16 text-center md:py-20">
-      <p className="eyebrow mb-3">Kit Designer</p>
+      <p className="eyebrow mb-3">Kit Builder</p>
       <h2 className="mx-auto max-w-2xl font-display text-4xl uppercase leading-tight md:text-5xl">
         Know your size? <span className="text-blaze">Design your kit</span>
       </h2>
       <p className="mx-auto mt-4 max-w-xl text-bone/75">Choose your style and colours, then add your logo, names and numbers.</p>
-      <Link to="/kit-designer" className="btn btn-primary mt-8">
+      <Link to="/kit-builder" className="btn btn-primary mt-8">
         <span>Design your kit now</span>
         <ArrowRight size={16} />
       </Link>
@@ -49,7 +49,7 @@ export default function SizeGuide() {
         <span className="text-bone">Size guide</span>
       </nav>
 
-      <section className="relative overflow-hidden border-y border-line">
+      <section className="relative overflow-hidden border-y border-line bg-ink">
         <img src={HERO_VIDEO.poster} alt="" className="absolute inset-0 h-full w-full object-cover opacity-35" />
         <div className="absolute inset-0 bg-linear-to-r from-ink via-ink/80 to-ink/30" />
         <div className="container-x relative py-14 md:py-20">

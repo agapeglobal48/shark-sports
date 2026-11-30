@@ -1,3 +1,4 @@
+import { moveStock } from '../services/stock.js'
 // Colours and sizes (variants) of a product. All admin-only.
 import { prisma } from '../config/db.js'
 import { destroyMedia } from '../config/cloudinary.js'
@@ -55,31 +56,28 @@ export async function addVariant(req, res) {
   if (!color) throw new AppError(404, 'Colour not found')
 
   const { size, stock = 0, pricePence = null } = req.body
-  const variant = await prisma.variant.create({
-    data: {
-      colorId: req.params.id,
-      size,
-      stock,
-      pricePence,
-      sku: req.body.sku || (await makeSku(color.product.slug, color.name, size)),
-      sortOrder: color._count.variants,
-    },
+  const sku = req.body.sku || (await makeSku(color.product.slug, color.name, size))
+  const variant = await prisma.$transaction(async (tx) => {
+    const v = await tx.variant.create({ data: { colorId: req.params.id, size, stock: 0, pricePence, sku, sortOrder: color._count.variants } })
+    if (stock > 0) await moveStock(tx, { variantId: v.id, change: stock, reason: 'RECEIVED', note: 'Opening stock', actorId: req.user?.id })
+    return tx.variant.findUnique({ where: { id: v.id } })
   })
   res.status(201).json({ variant })
 }
 
 // PATCH /api/variants/:id   { size?, stock?, sku?, pricePence?, sortOrder? }
 // Send { "stockChange": -2 } to adjust stock relative to the current amount instead.
+// Every stock change is recorded in the stock history (see services/stock.js).
 export async function updateVariant(req, res) {
-  const data = pick(req.body, ['size', 'stock', 'sku', 'pricePence', 'sortOrder'])
-  if (req.body.stockChange != null) {
-    if (data.stock != null) throw new AppError(400, 'Send either stock or stockChange, not both')
-    data.stock = { increment: req.body.stockChange }
-  }
-  let variant = await prisma.variant.update({ where: { id: req.params.id }, data })
-  if (variant.stock < 0) {
-    variant = await prisma.variant.update({ where: { id: variant.id }, data: { stock: 0 } })
-  }
+  const data = pick(req.body, ['size', 'sku', 'pricePence', 'sortOrder'])
+  if (req.body.stockChange != null && req.body.stock != null) throw new AppError(400, 'Send either stock or stockChange, not both')
+  const variant = await prisma.$transaction(async (tx) => {
+    const current = await tx.variant.findUnique({ where: { id: req.params.id }, select: { stock: true } })
+    if (!current) throw new AppError(404, 'Size not found')
+    const change = req.body.stockChange ?? (req.body.stock != null ? req.body.stock - current.stock : 0)
+    if (change) await moveStock(tx, { variantId: req.params.id, change, reason: req.body.stockReason ?? 'ADJUSTMENT', note: req.body.stockNote ?? 'Changed in the product editor', actorId: req.user?.id })
+    return Object.keys(data).length ? tx.variant.update({ where: { id: req.params.id }, data }) : tx.variant.findUnique({ where: { id: req.params.id } })
+  })
   res.json({ variant })
 }
 

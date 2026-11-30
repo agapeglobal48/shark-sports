@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Loader2, Lock, Minus, Plus, ShoppingBag, Truck, X } from 'lucide-react'
+import { Loader2, Lock, Minus, Plus, ShoppingBag, Tag, Truck, X } from 'lucide-react'
 import { api } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { useCart } from '../context/CartContext.jsx'
@@ -11,16 +11,37 @@ import ImagePlaceholder from './ImagePlaceholder.jsx'
 const EASE = [0.16, 1, 0.3, 1]
 
 export default function CartDrawer() {
-  const { items, open, setOpen, setQty, remove, subtotalPence, count } = useCart()
+  const { items, open, setOpen, setQty, remove, subtotalPence, count, shippingMethodId, setShippingMethodId, promoCode, setPromoCode } = useCart()
   const { data: config } = useApi(api.checkoutConfig, 'checkout-config')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [quote, setQuote] = useState(null)
+  const bag = items.map((i) => ({ variantId: i.variantId, quantity: i.qty }))
+  const bagKey = JSON.stringify([bag, shippingMethodId, promoCode])
+
+  // The server works out the real totals (delivery and discount included) whenever the bag changes.
+  useEffect(() => {
+    if (!open || !items.length) return
+    let alive = true
+    const t = setTimeout(() => {
+      api
+        .bagQuote({ items: bag, shippingMethodId, promoCode: promoCode || undefined })
+        .then((q) => alive && setQuote(q))
+        .catch(() => alive && setQuote(null))
+    }, 250)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+    // bagKey stands in for the bag, delivery choice and code.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, bagKey])
 
   async function checkout() {
     setBusy(true)
     setError('')
     try {
-      const { url } = await api.startCheckout(items.map((i) => ({ variantId: i.variantId, quantity: i.qty })))
+      const { url } = await api.startCheckout(bag, { shippingMethodId: quote?.shippingMethodId ?? shippingMethodId, promoCode: quote?.promotion && !quote.promotion.error ? promoCode : undefined })
       window.location.assign(url) // off to Stripe's secure payment page
     } catch (err) {
       // Stock changed since it was added: fix the bag to what's available and explain.
@@ -143,7 +164,46 @@ export default function CartDrawer() {
                       {formatPrice(subtotalPence)}
                     </motion.span>
                   </div>
-                  {config && <DeliveryProgress subtotal={subtotalPence} config={config} />}
+                  {config?.freeShippingOverPence != null && <DeliveryProgress subtotal={subtotalPence} config={config} />}
+
+                  {quote?.shippingMethods?.length > 1 && (
+                    <fieldset className="space-y-2">
+                      <legend className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Delivery</legend>
+                      {quote.shippingMethods.map((m) => (
+                        <label key={m.id} className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-line px-3 py-2 text-sm has-[:checked]:border-blaze">
+                          <span className="flex items-center gap-2">
+                            <input type="radio" name="delivery" checked={quote.shippingMethodId === m.id} onChange={() => setShippingMethodId(m.id)} className="accent-[var(--color-blaze)]" />
+                            <span>
+                              {m.name}
+                              {m.minDays != null && <span className="block text-xs text-mute">{m.minDays === m.maxDays || m.maxDays == null ? `${m.minDays}` : `${m.minDays}–${m.maxDays}`} working days (estimate)</span>}
+                            </span>
+                          </span>
+                          <span className="font-bold">{m.pricePence ? formatPrice(m.pricePence) : 'Free'}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+
+                  <PromoCode value={promoCode} onApply={setPromoCode} result={quote?.promotion} />
+
+                  {quote && (
+                    <dl className="space-y-1 text-sm">
+                      {quote.discountPence > 0 && (
+                        <div className="flex justify-between text-blaze">
+                          <dt>Discount ({quote.promotion.code})</dt>
+                          <dd>−{formatPrice(quote.discountPence)}</dd>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-mute">
+                        <dt>Delivery</dt>
+                        <dd>{quote.shippingPence ? formatPrice(quote.shippingPence) : 'Free'}</dd>
+                      </div>
+                      <div className="flex justify-between font-bold">
+                        <dt>Total</dt>
+                        <dd>{formatPrice(quote.totalPence)}</dd>
+                      </div>
+                    </dl>
+                  )}
 
                   <AnimatePresence>
                     {error && (
@@ -168,7 +228,7 @@ export default function CartDrawer() {
                       <span>Checkout unavailable</span>
                     ) : (
                       <span className="flex items-center gap-2">
-                        <Lock size={16} /> Checkout · {formatPrice(subtotalPence + shippingCost(subtotalPence, config))}
+                        <Lock size={16} /> Checkout · {formatPrice(quote?.totalPence ?? subtotalPence + shippingCost(subtotalPence, config))}
                       </span>
                     )}
                   </button>
@@ -184,7 +244,53 @@ export default function CartDrawer() {
 }
 
 const shippingCost = (subtotal, config) =>
-  !config ? 0 : subtotal >= config.freeShippingOverPence ? 0 : config.standardShippingPence
+  !config ? 0 : config.freeShippingOverPence != null && subtotal >= config.freeShippingOverPence ? 0 : config.standardShippingPence
+
+function PromoCode({ value, onApply, result }) {
+  const [text, setText] = useState(value)
+  const [show, setShow] = useState(Boolean(value))
+  if (!show) {
+    return (
+      <button type="button" onClick={() => setShow(true)} className="flex items-center gap-2 text-sm font-bold text-blaze hover:underline">
+        <Tag size={15} /> Have a discount code?
+      </button>
+    )
+  }
+  return (
+    <div>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          onApply(text.trim().toUpperCase())
+        }}
+      >
+        <input className="input !py-2.5 uppercase" value={text} onChange={(e) => setText(e.target.value)} placeholder="Discount code" aria-label="Discount code" maxLength={40} />
+        {value ? (
+          <button
+            type="button"
+            className="shrink-0 rounded-xl border border-line px-4 text-sm font-bold hover:border-bone/50"
+            onClick={() => {
+              onApply('')
+              setText('')
+            }}
+          >
+            Remove
+          </button>
+        ) : (
+          <button type="submit" className="shrink-0 rounded-xl bg-blaze px-4 text-sm font-bold text-ink disabled:opacity-50" disabled={!text.trim()}>
+            Apply
+          </button>
+        )}
+      </form>
+      {value && result && (
+        <p role="status" className={`mt-2 text-sm ${result.error ? 'text-amber-300' : 'text-emerald-300'}`}>
+          {result.error ?? (result.freeShipping ? 'Free delivery applied' : `${result.code} applied`)}
+        </p>
+      )}
+    </div>
+  )
+}
 
 // "£12.50 away from free delivery" with a bar that fills up.
 function DeliveryProgress({ subtotal, config }) {

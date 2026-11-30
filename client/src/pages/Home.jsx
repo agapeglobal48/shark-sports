@@ -1,15 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { motion, useScroll, useTransform } from 'motion/react'
-import { ArrowRight, ArrowUpRight } from 'lucide-react'
-import { HOME_VIDEO, LOGO } from '../config.js'
+import { ArrowRight, Droplets, Ruler, Shirt, Store } from 'lucide-react'
+import { HERO_VIDEO, HOME_VIDEO, LOGO } from '../config.js'
 import { api } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { useCatalog } from '../context/CatalogContext.jsx'
-import { Magnetic, Marquee, Reveal, ScrollWords, SplitLines } from '../components/motion.jsx'
+import { Magnetic, Marquee, Reveal, SplitLines } from '../components/motion.jsx'
 import ProductCard, { ProductCardSkeleton } from '../components/ProductCard.jsx'
 import { useSeo } from '../hooks/useSeo.js'
 import { BUSINESS } from '../content/business.js'
+import { KitFace } from '../kitbuilder/KitRender.jsx'
+import { SPORTS, findColourway, findDesign, kitPath } from '../kitbuilder/data.js'
+import { cx } from '../lib/format.js'
+import { isInternal, useSite } from '../context/SiteContext.jsx'
+
 
 export default function Home() {
   useSeo({})
@@ -17,16 +22,51 @@ export default function Home() {
     <>
       <SiteJsonLd />
       <Hero />
-      <CategoryMarquee />
-      <Categories />
+      <PromoBanners />
+      <SportsBand />
+      <div className="mt-6 space-y-6 px-3 md:px-5">
+        <FeatureBanner
+          title="Kit Builder"
+          text="Design your own team kit online. Pick a design and colours, then add your club logo, sponsors, names and numbers."
+          action="Build your kit"
+          to="/kit-builder"
+          art={<KitTrio />}
+        />
+        <FeatureBanner
+          title="Club Shops"
+          text="A shop for your club, so players, parents and fans can order kit in their own size."
+          action="Find out more"
+          to="/club-shop"
+          bleed
+          art={<img src={HERO_VIDEO.poster} alt="" className="h-full w-full object-cover" />}
+        />
+      </div>
+      <SportTiles />
+      <CategoryCards />
       <NewArrivals />
-      <Statement />
-      <ClosingCta />
+      <Services />
     </>
   )
 }
 
-// ─── Hero ────────────────────────────────────────────────
+// ─── Hero slider ──────────────────────────────────────────
+
+const coverKit = (sport, overrides = {}) => {
+  const design = findDesign(sport.cover.design)
+  const colourway = findColourway(sport.cover.colourway)
+  return { garment: sport.products[0].garment, pattern: design.pattern, primary: colourway.primary, secondary: colourway.secondary, trim: colourway.trim, ...overrides }
+}
+
+function KitTrio() {
+  const [a, b, c] = ['football', 'rugby', 'cricket'].map((slug) => SPORTS.find((s) => s.slug === slug))
+  return (
+    <div className="relative mx-auto grid h-full max-w-xl grid-cols-3 items-center">
+      <KitFace kit={coverKit(b)} className="w-full translate-x-6 -rotate-6 scale-90 opacity-90" label="Rugby shirt" />
+      <KitFace kit={coverKit(a)} className="relative z-10 w-full scale-110 drop-shadow-2xl" label="Football shirt" />
+      <KitFace kit={coverKit(c)} className="w-full -translate-x-6 rotate-6 scale-90 opacity-90" label="Cricket shirt" />
+    </div>
+  )
+}
 
 // The logo sits in the upper part of the frame, so keep that part in view when the sides are cropped.
 const HERO_MEDIA = 'h-full w-full object-cover object-[50%_30%]'
@@ -125,179 +165,195 @@ function Hero() {
   )
 }
 
-// ─── Scrolling category strip ─────────────────────────────
-
-function CategoryMarquee() {
-  const { categories } = useCatalog()
+// Banners published in Admin → Content (Homepage slides) appear under the hero.
+function PromoBanners() {
+  const { slides } = useSite()
+  if (!slides.length) return null
   return (
-    <div className="overflow-hidden py-4">
-    <div className="-mx-4 -rotate-1 border-y border-blaze bg-blaze py-3 text-ink">
-      <Marquee duration={22}>
-        {[...categories, ...categories].map((c, i) => (
-          <Link key={i} to={`/shop/${c.slug}`} className="flex items-center px-6 font-display text-3xl uppercase transition-opacity hover:opacity-60 md:text-4xl">
-            {c.name}
-            <span className="ml-12 text-xl">✦</span>
+    <section className="container-x mt-6 grid gap-3 md:grid-cols-2" aria-label="Featured">
+      {slides.map((b) => {
+        const inner = (
+          <>
+            {b.imageUrl && <img src={b.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60 transition-transform duration-700 group-hover:scale-105" />}
+            <span className="absolute inset-0 bg-linear-to-r from-ink via-ink/70 to-transparent" />
+            <span className="relative block max-w-md p-8">
+              {b.eyebrow && <span className="eyebrow mb-2 block">{b.eyebrow}</span>}
+              <span className="block font-display text-4xl uppercase leading-none">{b.title}</span>
+              {b.text && <span className="mt-3 block text-sm text-bone/80">{b.text}</span>}
+              {b.ctaLabel && (
+                <span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-blaze">
+                  {b.ctaLabel} <ArrowRight size={15} />
+                </span>
+              )}
+            </span>
+          </>
+        )
+        const cls = 'group relative flex min-h-56 items-center overflow-hidden rounded-3xl border border-line bg-coal'
+        if (!b.ctaUrl) return <div key={b.id} className={cls}>{inner}</div>
+        return isInternal(b.ctaUrl) ? (
+          <Link key={b.id} to={b.ctaUrl} className={cls}>{inner}</Link>
+        ) : (
+          <a key={b.id} href={b.ctaUrl} rel="noopener" className={cls}>{inner}</a>
+        )
+      })}
+    </section>
+  )
+}
+
+// ─── Sports band ──────────────────────────────────────────
+
+function SportsBand() {
+  return (
+    <div className="bg-[#161514] py-5 text-white">
+      <Marquee duration={36}>
+        {[...SPORTS, ...SPORTS].map((s, i) => (
+          <Link key={i} to={kitPath(s.slug)} className="flex items-center border-r border-white/15 px-10 text-center transition-opacity hover:opacity-70">
+            <span>
+              <span className="block text-2xl font-semibold md:text-3xl">{s.name}</span>
+              <span className="mt-1 block text-[10px] font-semibold uppercase tracking-[0.3em] text-white/50">Kit Builder</span>
+            </span>
           </Link>
         ))}
       </Marquee>
     </div>
-    </div>
   )
 }
 
-// ─── Category tiles ───────────────────────────────────────
+// ─── Feature banners ──────────────────────────────────────
 
-function Categories() {
-  const { categories } = useCatalog()
+function FeatureBanner({ title, text, action, to, art, bleed }) {
   return (
-    <section id="categories" className="container-x scroll-mt-24 pt-28 md:pt-36">
-      <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
-        <div>
-          <Reveal as="p" className="eyebrow mb-4">
-            Shop by category
-          </Reveal>
-          <h2 className="font-display text-6xl uppercase leading-[0.9] md:text-8xl">
-            <SplitLines lines={['Pick your', <span key="k" className="text-blaze">kit</span>]} animateOnView />
-          </h2>
-        </div>
-        <Reveal>
-          <Link to="/shop" className="link-sweep inline-flex items-center gap-2 text-sm font-bold uppercase tracking-widest">
-            View everything <ArrowUpRight size={16} />
+    <Reveal>
+      <section className="relative grid min-h-[420px] overflow-hidden rounded-[28px] bg-[#333] md:grid-cols-2">
+        <div className="relative z-10 flex flex-col justify-center p-8 md:p-12">
+          <h2 className="font-display text-4xl text-white md:text-5xl">{title}</h2>
+          <p className="mt-3 max-w-md text-white/85">{text}</p>
+          <Link to={to} className="mt-7 inline-flex w-fit min-w-48 items-center justify-center gap-2 rounded-full bg-white px-7 py-3 text-sm font-bold text-black transition-colors hover:bg-fin">
+            {action}
           </Link>
-        </Reveal>
-      </div>
+        </div>
+        <div className="relative h-64 bg-linear-to-r from-[#333] via-[#9a9a9a] to-[#f2f2f2] md:h-auto">
+          <div className={cx('absolute inset-0', bleed ? 'md:[mask-image:linear-gradient(to_right,transparent,black_35%)]' : 'p-6 md:p-10')}>{art}</div>
+        </div>
+      </section>
+    </Reveal>
+  )
+}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {categories.map((c, i) => (
-          <Reveal key={c.slug} delay={(i % 3) * 0.08}>
-            <CategoryTile category={c} index={i} />
-          </Reveal>
+// ─── Sport tiles ──────────────────────────────────────────
+
+function SportTiles() {
+  const tiles = ['football', 'rugby', 'cricket'].map((slug) => SPORTS.find((s) => s.slug === slug))
+  return (
+    <section className="container-x mt-16 md:mt-20" aria-label="Design kit by sport">
+      <ul className="grid gap-4 sm:grid-cols-3 md:gap-3">
+        {tiles.map((s) => (
+          <li key={s.slug}>
+            <Link to={kitPath(s.slug)} className="group block">
+              <span className="block overflow-hidden rounded-[22px] bg-[#e3e3e3] px-10 py-6">
+                <KitFace kit={coverKit(s)} className="mx-auto aspect-[400/440] h-44 transition-transform duration-500 ease-out-expo group-hover:scale-105 md:h-52" label={`${s.name} shirt`} />
+              </span>
+              <span className="mt-3 block text-center font-bold group-hover:text-blaze">Design {s.name} Kit</span>
+            </Link>
+          </li>
         ))}
-      </div>
+      </ul>
     </section>
   )
 }
 
-function CategoryTile({ category, index }) {
+// ─── Two large category cards ─────────────────────────────
+
+function CategoryCards() {
+  const { categories } = useCatalog()
+  const picks = [...categories].sort((a, b) => Boolean(b.imageUrl) - Boolean(a.imageUrl)).slice(0, 2)
+  if (picks.length === 0) return null
   return (
-    <Link
-      to={`/shop/${category.slug}`}
-      className="group relative flex h-56 flex-col justify-between overflow-hidden rounded-2xl border border-line bg-coal p-6 md:h-72 md:p-8"
-    >
-      {category.imageUrl && (
-        <img src={category.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30 transition-all duration-700 group-hover:scale-110 group-hover:opacity-50" />
-      )}
-      {/* Fill that wipes up on hover */}
-      <span className="absolute inset-0 translate-y-full bg-blaze transition-transform duration-700 ease-snap group-hover:translate-y-0" />
-      {/* Logo watermark */}
-      <img
-        src={LOGO}
-        alt=""
-        className="absolute -bottom-6 -right-10 w-64 rotate-[-8deg] opacity-[0.04] transition-all duration-700 ease-out-expo group-hover:-translate-x-6 group-hover:rotate-0 group-hover:opacity-20 group-hover:brightness-0"
-      />
-
-      <div className="relative flex items-start justify-between">
-        <span className="text-sm font-bold text-mute transition-colors duration-500 group-hover:text-ink">0{index + 1}</span>
-        <span className="grid h-11 w-11 place-items-center rounded-full border border-line transition-all duration-500 ease-out-expo group-hover:rotate-45 group-hover:border-ink group-hover:bg-ink group-hover:text-blaze">
-          <ArrowUpRight size={20} />
-        </span>
-      </div>
-
-      <div className="relative">
-        <h3 className="font-display text-5xl uppercase leading-none transition-all duration-500 ease-out-expo group-hover:translate-x-2 group-hover:text-ink md:text-6xl">
-          {category.name}
-        </h3>
-        <p className="mt-2 text-sm text-mute transition-colors duration-500 group-hover:text-ink/70">
-          {category.productCount ? `${category.productCount} product${category.productCount === 1 ? '' : 's'}` : 'Shop now'}
-        </p>
-      </div>
-    </Link>
+    <section className="mt-16 grid gap-3 px-3 md:mt-20 md:grid-cols-2 md:px-5" aria-label="Shop by category">
+      {picks.map((c, i) => (
+        <Reveal key={c.slug} delay={i * 0.08}>
+          <Link to={`/shop/${c.slug}`} className="group relative flex h-[420px] items-end overflow-hidden rounded-[28px] bg-[#111] md:h-[520px]">
+            {c.imageUrl ? (
+              <img src={c.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-105" />
+            ) : (
+              <img src={LOGO} alt="" className="absolute inset-0 m-auto w-2/3 opacity-10" />
+            )}
+            <span className="absolute inset-0 bg-linear-to-t from-black/70 via-black/10 to-transparent" />
+            <span className="relative p-8 md:p-12">
+              <span className="block font-display text-3xl uppercase leading-tight text-white md:text-4xl">
+                Shop
+                <br />
+                {c.name}
+              </span>
+              <span className="mt-5 inline-flex min-w-44 items-center justify-center rounded-full bg-white px-7 py-3 text-sm font-bold text-black transition-colors group-hover:bg-fin">
+                Shop Now
+              </span>
+            </span>
+          </Link>
+        </Reveal>
+      ))}
+    </section>
   )
 }
 
-// ─── New arrivals ─────────────────────────────────────────
+// ─── New products ─────────────────────────────────────────
 
 function NewArrivals() {
   const { data, loading } = useApi(() => api.products({ limit: 8, sort: 'newest' }), 'home-new')
   const products = data?.products ?? []
-
   if (!loading && products.length === 0) return null
 
   return (
-    <section className="container-x pt-28 md:pt-36">
-      <div className="mb-12 flex flex-col justify-between gap-6 md:flex-row md:items-end">
+    <section className="container-x mt-20 md:mt-28">
+      <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
-          <Reveal as="p" className="eyebrow mb-4">
-            Just landed
-          </Reveal>
-          <h2 className="font-display text-6xl uppercase leading-[0.9] md:text-8xl">
-            <SplitLines lines={['New', <span key="a" className="text-outline">arrivals</span>]} animateOnView />
+          <p className="eyebrow mb-3">Just landed</p>
+          <h2 className="font-display text-4xl md:text-5xl">
+            New <span className="text-blaze">in</span>
           </h2>
         </div>
-        <Reveal>
-          <Magnetic>
-            <Link to="/shop" className="btn btn-ghost">
-              <span>Shop all</span>
-            </Link>
-          </Magnetic>
-        </Reveal>
+        <Link to="/shop" className="btn btn-primary w-fit">
+          <span>Shop all</span>
+          <ArrowRight size={16} />
+        </Link>
       </div>
-
       <div className="grid grid-cols-2 gap-x-4 gap-y-10 md:gap-x-6 lg:grid-cols-4">
-        {loading
-          ? Array.from({ length: 4 }).map((_, i) => <ProductCardSkeleton key={i} />)
-          : products.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
+        {loading ? Array.from({ length: 4 }).map((_, i) => <ProductCardSkeleton key={i} />) : products.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
       </div>
     </section>
   )
 }
 
-// ─── Scroll-lit statement ─────────────────────────────────
+// ─── Services ─────────────────────────────────────────────
 
-function Statement() {
+const SERVICES = [
+  { icon: Shirt, title: 'Kit Builder', text: 'Design your team kit online, free.', to: '/kit-builder' },
+  { icon: Store, title: 'Club Shops', text: 'An online shop for your club.', to: '/club-shop' },
+  { icon: Ruler, title: 'Size Guides', text: 'Find the right fit for everyone.', to: '/size-guide' },
+  { icon: Droplets, title: 'Kit Care', text: 'Keep colours and prints looking good.', to: '/care' },
+]
+
+function Services() {
   return (
-    <section className="container-x py-32 md:py-48">
-      <Reveal as="p" className="eyebrow mb-8">
-        The Mako mindset
-      </Reveal>
-      <ScrollWords
-        className="max-w-6xl font-display text-5xl uppercase leading-[1.02] md:text-7xl lg:text-8xl"
-        text="A mako never stops *moving. Neither do you. Train *harder, recover *smarter and look the part doing *both."
-      />
-    </section>
-  )
-}
-
-// ─── Closing call to action ───────────────────────────────
-
-function ClosingCta() {
-  return (
-    <section className="container-x">
-      <Reveal>
-        <div className="relative overflow-hidden rounded-3xl bg-blaze px-6 py-20 text-ink md:px-16 md:py-28">
-          <img src={LOGO} alt="" className="pointer-events-none absolute -right-20 top-1/2 w-[70%] max-w-3xl -translate-y-1/2 opacity-15 brightness-0" />
-          <div className="relative max-w-2xl">
-            <h2 className="font-display text-6xl uppercase leading-[0.9] md:text-8xl">
-              <SplitLines lines={['Join the', 'pack.']} animateOnView />
-            </h2>
-            <p className="mt-6 max-w-md text-lg font-medium text-ink/75">
-              Create an account to check out faster and keep track of your orders.
-            </p>
-            <div className="mt-10 flex flex-wrap gap-3">
-              <Magnetic>
-                <Link to="/register" className="btn bg-ink text-bone before:bg-bone hover:text-ink">
-                  <span>Create account</span>
-                </Link>
-              </Magnetic>
-              <Magnetic>
-                <Link to="/shop" className="btn border border-ink/30 text-ink before:bg-ink hover:text-bone">
-                  <span>Keep shopping</span>
-                </Link>
-              </Magnetic>
-            </div>
-          </div>
-        </div>
-      </Reveal>
+    <section className="container-x mt-20 md:mt-28" aria-labelledby="services">
+      <p className="eyebrow mb-3">Mako Sports</p>
+      <h2 id="services" className="font-display text-4xl md:text-5xl">
+        Everything your <span className="text-blaze">team</span> needs
+      </h2>
+      <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {SERVICES.map(({ icon: Icon, title, text, to }) => (
+          <li key={title}>
+            <Link to={to} className="group flex h-full flex-col rounded-2xl border border-line p-6 transition-colors hover:border-bone">
+              <Icon size={26} className="text-blaze" />
+              <span className="mt-5 text-lg font-bold">{title}</span>
+              <span className="mt-1 flex-1 text-sm text-mute">{text}</span>
+              <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-bold">
+                Find out more <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
