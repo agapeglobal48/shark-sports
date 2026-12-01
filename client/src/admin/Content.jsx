@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ExternalLink, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { HOME_VIDEO } from '../config.js'
 import { adminApi } from '../api/client.js'
 import { cx } from '../lib/format.js'
 import RichText from '../components/RichText.jsx'
@@ -23,7 +24,12 @@ export default function Content() {
           </button>
         ))}
       </div>
-      {tab === 'banners' && <Banners />}
+      {tab === 'banners' && (
+        <>
+          <HomeVideo />
+          <Banners />
+        </>
+      )}
       {tab === 'pages' && <Pages />}
       {tab === 'links' && <Menus />}
     </>
@@ -54,6 +60,92 @@ const toLocal = (iso) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 const fromLocal = (v) => (v ? new Date(v).toISOString() : null)
+
+// ─── Homepage video ──────────────────────────────────────
+
+const MAX_VIDEO_MB = 100
+
+function HomeVideo() {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [video, setVideo] = useState(undefined)
+  const [progress, setProgress] = useState(null)
+
+  useEffect(() => {
+    adminApi.homeVideo
+      .get()
+      .then(setVideo)
+      .catch((e) => {
+        setVideo(null)
+        toast(e.message, 'error')
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  async function upload(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(`That video is too big. The limit is ${MAX_VIDEO_MB} MB.`, 'error')
+    setProgress(0)
+    try {
+      setVideo(await adminApi.homeVideo.upload(file, setProgress))
+      toast('Homepage video updated. It shows on the site within a minute.')
+    } catch (err) {
+      toast(err.message, 'error')
+    } finally {
+      setProgress(null)
+    }
+  }
+
+  async function reset() {
+    if (!(await confirm({ title: 'Go back to the original video?', message: 'The shark video will show on the homepage again.' }))) return
+    try {
+      await adminApi.homeVideo.remove()
+      setVideo(null)
+      toast('The original video is back on the homepage.')
+    } catch (err) {
+      toast(err.message, 'error')
+    }
+  }
+
+  const busy = progress !== null
+  return (
+    <Card className="mb-6" title="Homepage video" description="The video at the top of the homepage. It plays once, without sound, and stops on its last frame.">
+      <div className="grid gap-5 md:grid-cols-[minmax(0,22rem)_1fr] md:items-center">
+        <div className="overflow-hidden rounded-xl border border-line bg-ink">
+          {video === undefined ? (
+            <div className="grid aspect-video place-items-center">
+              <Spinner />
+            </div>
+          ) : (
+            <video key={video?.videoUrl ?? 'original'} src={video?.videoUrl ?? HOME_VIDEO.src} poster={video?.imageUrl ?? (video ? undefined : HOME_VIDEO.poster)} className="aspect-video w-full object-cover" muted playsInline controls />
+          )}
+        </div>
+        <div className="space-y-3 text-sm">
+          <p className="text-mute">{video ? 'Showing your uploaded video.' : 'Showing the original shark video.'}</p>
+          <p className="text-mute">MP4, WebM or MOV, up to {MAX_VIDEO_MB} MB. A wide (landscape) video works best.</p>
+          <div className="flex flex-wrap gap-2">
+            <label className={cx('inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-blaze px-4 py-2.5 font-bold text-ink transition-colors hover:bg-bone', busy && 'pointer-events-none opacity-50')}>
+              <Upload size={16} /> {busy ? `Uploading… ${Math.round(progress * 100)}%` : 'Upload new video'}
+              <input type="file" accept="video/mp4,video/webm,video/quicktime" className="sr-only" onChange={upload} disabled={busy} />
+            </label>
+            {video && (
+              <Button variant="ghost" icon={RotateCcw} onClick={reset} disabled={busy}>
+                Use the original video
+              </Button>
+            )}
+          </div>
+          {busy && (
+            <div className="h-1.5 overflow-hidden rounded-full bg-steel" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full bg-blaze transition-[width]" style={{ width: `${progress * 100}%` }} />
+            </div>
+          )}
+        </div>
+      </div>
+    </Card>
+  )
+}
 
 // ─── Banners ─────────────────────────────────────────────
 

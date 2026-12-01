@@ -9,9 +9,18 @@ import { auditRequests } from '../utils/audit.js'
 import { uniqueSlug } from '../utils/slug.js'
 import { pick } from '../utils/query.js'
 import { liveBannerWhere } from '../utils/visibility.js'
+import { uploadSiteVideo } from '../middleware/upload.js'
+import { isCloudinaryConfigured, uploadBuffer } from '../config/cloudinary.js'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 
 export const MENUS = ['header', 'footer-information', 'footer-services', 'footer-legal']
 export const PLACEMENTS = ['home-hero', 'announcement']
+// The homepage video is stored as a banner with this placement (set from Admin → Content).
+const HOME_VIDEO = 'home-video'
+// Used on this computer when Cloudinary isn't set up (never in production).
+export const LOCAL_UPLOADS = join(process.cwd(), 'uploads')
 const nullable = { values: 'null' }
 
 // A link must be a site path ("/kit-builder") or a full https:// address, so nothing like
@@ -36,6 +45,7 @@ publicCms.get('/site', async (req, res) => {
     return {
       slides: banners.filter((b) => b.placement === 'home-hero').map(strip),
       announcement: banners.filter((b) => b.placement === 'announcement').map(strip)[0] ?? null,
+      homeVideo: banners.filter((b) => b.placement === HOME_VIDEO).map(({ videoUrl, imageUrl }) => ({ src: videoUrl, poster: imageUrl }))[0] ?? null,
       menus: Object.fromEntries(MENUS.map((m) => [m, links.filter((l) => l.menu === m).map(({ id, label, url }) => ({ id, label, url }))])),
     }
   })
@@ -92,6 +102,46 @@ adminCms.patch('/banners/:id', bannerRules(true), validate, async (req, res) => 
 })
 adminCms.delete('/banners/:id', async (req, res) => {
   await prisma.banner.delete({ where: { id: req.params.id } })
+  res.status(204).end()
+})
+
+// ─── Homepage video ──────────────────────────────────────
+
+adminCms.get('/home-video', async (req, res) => {
+  res.json({ video: await prisma.banner.findFirst({ where: { placement: HOME_VIDEO } }) })
+})
+
+// POST /api/admin/content/home-video  (multipart, field "file") — replaces the homepage video
+adminCms.post('/home-video', uploadSiteVideo, async (req, res) => {
+  if (!req.file) throw new AppError(400, 'Please choose a video file')
+  let videoUrl
+  let imageUrl = null
+  if (isCloudinaryConfigured()) {
+    const up = await uploadBuffer(req.file.buffer, { folder: 'shark-sports/site', resourceType: 'video' })
+    const base = `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/video/upload`
+    // Compressed for the web; the poster is the last frame, where the video stops.
+    videoUrl = `${base}/ac_none,q_auto,vc_auto,w_1600,c_limit/v${up.version}/${up.public_id}.mp4`
+    const end = Math.max(0, (Number(up.duration) || 0) - 0.1).toFixed(1)
+    imageUrl = `${base}/so_${end},q_auto,f_auto,w_1600,c_limit/v${up.version}/${up.public_id}.jpg`
+  } else if (process.env.NODE_ENV !== 'production') {
+    const ext = { 'video/webm': 'webm', 'video/quicktime': 'mov' }[req.file.mimetype] ?? 'mp4'
+    const name = `home-video-${randomUUID()}.${ext}`
+    await mkdir(LOCAL_UPLOADS, { recursive: true })
+    await writeFile(join(LOCAL_UPLOADS, name), req.file.buffer)
+    videoUrl = `/api/uploads/${name}`
+  } else {
+    throw new AppError(503, 'Video uploads are not set up yet (Cloudinary keys missing)')
+  }
+  const data = { placement: HOME_VIDEO, title: 'Homepage video', videoUrl, imageUrl, status: 'PUBLISHED', startsAt: null, endsAt: null }
+  const current = await prisma.banner.findFirst({ where: { placement: HOME_VIDEO } })
+  const video = current ? await prisma.banner.update({ where: { id: current.id }, data }) : await prisma.banner.create({ data })
+  res.locals.createdId = video.id
+  res.status(201).json({ video })
+})
+
+// DELETE /api/admin/content/home-video — back to the original video
+adminCms.delete('/home-video', async (req, res) => {
+  await prisma.banner.deleteMany({ where: { placement: HOME_VIDEO } })
   res.status(204).end()
 })
 

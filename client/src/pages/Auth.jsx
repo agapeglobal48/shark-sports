@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react
 import { motion } from 'motion/react'
 import { useSeo } from '../hooks/useSeo.js'
 import { ArrowRight, Check, Eye, EyeOff, Loader2, MailCheck } from 'lucide-react'
-import { HERO_VIDEO, LOGO } from '../config.js'
+import { HOME_VIDEO } from '../config.js'
 import { api } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { SplitLines } from '../components/motion.jsx'
@@ -17,14 +17,21 @@ export function Register() {
 }
 
 // Shared layout: video on the left (desktop), form on the right.
+// The whole video shows across the top of the panel and fades into the page at its edges.
+const LOGIN_MEDIA = 'absolute inset-x-0 top-[10%] aspect-video w-full object-cover [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_78%,transparent)]'
+
 function AuthShell({ headline, eyebrow, title, intro, children }) {
+  const [stillOnly, setStillOnly] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-ink lg:block">
-        <video src={HERO_VIDEO.desktop} poster={HERO_VIDEO.poster} autoPlay muted loop playsInline aria-hidden className="absolute inset-0 h-full w-full object-cover opacity-40" />
-        <div className="absolute inset-0 bg-linear-to-t from-ink via-ink/40 to-ink/70" />
+      <div className="relative hidden overflow-hidden bg-linear-to-b from-[#031a33] to-ink lg:block">
+        {/* The Mako logo video: plays once and stops on the logo */}
+        {stillOnly ? (
+          <img src={HOME_VIDEO.poster} alt="" className={LOGIN_MEDIA} />
+        ) : (
+          <video src={HOME_VIDEO.src} poster={HOME_VIDEO.poster} autoPlay muted playsInline aria-hidden onError={() => setStillOnly(true)} className={LOGIN_MEDIA} />
+        )}
         <div className="relative flex h-full flex-col justify-end p-14 pb-20">
-          <img src={LOGO} alt="" className="mb-10 w-48" />
           <h2 className="font-display text-8xl uppercase leading-[0.88]">
             <SplitLines lines={headline} delay={0.2} />
           </h2>

@@ -83,20 +83,23 @@ function Hero() {
   // e.g. iPhone Low Power Mode, or the visitor prefers reduced motion), show the logo frame instead.
   const videoRef = useRef(null)
   const [stillOnly, setStillOnly] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  // Uploaded in Admin → Content; the shark video until then.
+  const { homeVideo } = useSite()
+  const video = homeVideo?.src ? homeVideo : HOME_VIDEO
   useEffect(() => {
     if (stillOnly) return
     videoRef.current?.play()?.catch(() => setStillOnly(true))
-  }, [stillOnly])
+  }, [stillOnly, video.src])
 
   return (
     <section ref={ref} className="relative h-[calc(100svh-6.5rem)] min-h-150 overflow-hidden bg-[#031a33] md:h-[calc(100svh-7.5rem)]">
       {/* The video takes the top of the hero so the logo is never behind the text */}
       <motion.div className="absolute inset-x-0 top-0 aspect-3/2 sm:aspect-2/1 md:aspect-auto md:h-[80%] [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" style={{ y: videoY, scale: videoScale }}>
         <motion.div className="h-full w-full" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 1.2 }}>
-          {stillOnly ? (
-            <img src={HOME_VIDEO.poster} alt="" className={HERO_MEDIA} />
+          {stillOnly && video.poster ? (
+            <img src={video.poster} alt="" className={HERO_MEDIA} />
           ) : (
-            <video ref={videoRef} className={HERO_MEDIA} src={HOME_VIDEO.src} muted playsInline preload="auto" aria-hidden />
+            <video key={video.src} ref={videoRef} className={HERO_MEDIA} src={video.src} poster={video.poster ?? undefined} muted playsInline preload="auto" aria-hidden />
           )}
         </motion.div>
       </motion.div>

@@ -9,3 +9,6 @@ src/generated/
 .claude/
 .cursor/
 .devin/
+
+# Local test uploads
+uploads/

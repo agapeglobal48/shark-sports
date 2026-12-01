@@ -94,6 +94,18 @@ export const adminApi = {
     update: (id, body) => patch(`/admin/content/${kind}/${id}`, body),
     remove: (id) => del(`/admin/content/${kind}/${id}`),
   }),
+  // The homepage video: upload a new one, or delete it to go back to the original.
+  homeVideo: {
+    get: () => get('/admin/content/home-video').then((d) => d.video),
+    upload: (file, onProgress) => {
+      const form = new FormData()
+      form.append('file', file)
+      return http
+        .post('/admin/content/home-video', form, { onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0) })
+        .then((r) => r.data.video)
+    },
+    remove: () => del('/admin/content/home-video'),
+  },
 }
 
 export const api = {

@@ -17,3 +17,13 @@ export const uploadMedia = multer({
     cb(new AppError(400, `Unsupported file type: ${file.originalname}. Use JPG, PNG, WebP, AVIF, GIF, MP4, WebM or MOV.`))
   },
 }).array('files', MAX_FILES)
+
+// One video file for the homepage. Field name: "file".
+export const uploadSiteVideo = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_VIDEO_BYTES, files: 1 },
+  fileFilter(req, file, cb) {
+    if (VIDEO_TYPES.includes(file.mimetype)) return cb(null, true)
+    cb(new AppError(400, 'Please choose an MP4, WebM or MOV video.'))
+  },
+}).single('file')

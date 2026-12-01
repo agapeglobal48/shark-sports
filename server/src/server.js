@@ -9,7 +9,7 @@ import catalogRoutes from './routes/catalog.routes.js'
 import adminRoutes from './routes/admin.routes.js'
 import checkoutRoutes, { stripeWebhook } from './routes/checkout.routes.js'
 import seoRoutes from './routes/seo.routes.js'
-import { publicCms } from './routes/cms.routes.js'
+import { publicCms, LOCAL_UPLOADS } from './routes/cms.routes.js'
 import accountRoutes from './routes/account.routes.js'
 import supportRoutes from './routes/support.routes.js'
 import businessRoutes from './routes/business.routes.js'
@@ -39,6 +39,8 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes)
 app.use('/api/admin', adminRoutes)
 app.use('/api/cms', publicCms)
+// Videos uploaded on a computer without Cloudinary (local testing only).
+if (process.env.NODE_ENV !== 'production') app.use('/api/uploads', express.static(LOCAL_UPLOADS))
 app.use('/api/account', accountRoutes)
 app.use('/api/business', businessRoutes)
 app.use('/api/kit', kitRoutes)

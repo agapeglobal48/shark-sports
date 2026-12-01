@@ -100,7 +100,7 @@ export default function Header() {
       </header>
 
       {/* Offer bar under the header */}
-      <div className="border-b border-line bg-ink text-[13px]">
+      <div className="relative z-40 border-b border-line bg-ink text-[13px]">
         {/* Set in Admin → Content → Banners (placement: announcement); this is the default. */}
         <Link to={announcement?.ctaUrl || '/kit-builder'} className="container-x group flex h-10 items-center justify-center gap-2 text-center text-bone/85 hover:text-bone">
           {announcement ? (
