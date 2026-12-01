@@ -2,6 +2,8 @@
 // Each item finds products by its search word (and audience for Men / Women / Youth),
 // so the links work before matching shop categories exist.
 
+import { sportPagePath } from './sportPages.js'
+
 const item = (label, search = label) => ({ label, search })
 
 export const MENU_SPORTS = ['Cricket', 'Football', 'Rugby', 'Rowing', 'Netball', 'Hockey', 'Athletics', 'Basketball']
@@ -75,8 +77,11 @@ export function shopSearchPath({ search, audience }) {
   return `/shop?${p}`
 }
 
-/** Shop link for a sport: the sport filter once that sport exists in Admin → Taxonomy, otherwise a search. */
+/** Link for a sport: its landing page if it has one, else the sport filter once that sport exists in Admin → Taxonomy, otherwise a search. */
 export function shopSportPath(name, sports = []) {
+  // Sports with their own landing page (e.g. Cricket) go there.
+  const landing = sportPagePath(name.toLowerCase())
+  if (landing) return landing
   const found = sports.find((s) => s.name.toLowerCase() === name.toLowerCase() || s.slug === name.toLowerCase())
   return found ? `/shop?sport=${found.slug}` : shopSearchPath({ search: name })
 }

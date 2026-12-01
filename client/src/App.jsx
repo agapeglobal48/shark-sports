@@ -1,4 +1,5 @@
 import { lazy, Suspense } from 'react'
+import { SportLanding, SportStock } from './pages/SportLanding.jsx'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout.jsx'
 import Home from './pages/Home.jsx'
@@ -95,6 +96,8 @@ export default function App() {
         <Route path="kit-builder/:sport/:product/:design/:colourway" element={<KitCustomise />} />
         <Route path="kit-designer" element={<Navigate to="/kit-builder" replace />} />
         <Route path="club-shop" element={<ClubShop />} />
+        <Route path="sports/:sport" element={<SportLanding />} />
+        <Route path="sports/:sport/shop" element={<SportStock />} />
         <Route path="photo-wall" element={<PhotoWall />} />
         <Route path="size-guide" element={<SizeGuide />} />
         <Route path="size-guide/:slug" element={<SizeGuideProduct />} />

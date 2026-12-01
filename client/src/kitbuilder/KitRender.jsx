@@ -99,6 +99,12 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
         <filter id={id('shadow')} x="-15%" y="-15%" width="130%" height="130%">
           <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000" floodOpacity="0.3" />
         </filter>
+        {/* Ribbed knit for sweaters */}
+        <pattern id={id('knit')} width="12" height="18" patternUnits="userSpaceOnUse">
+          <rect width="12" height="18" fill="#fff" fillOpacity="0.05" />
+          <rect x="0" width="2.5" height="18" fill="#000" fillOpacity="0.12" />
+          <path d="M6 0 Q9.5 4.5 6 9 Q2.5 13.5 6 18" fill="none" stroke="#000" strokeOpacity="0.1" strokeWidth="1.4" />
+        </pattern>
       </defs>
 
       <g filter={`url(#${id('shadow')})`}>
@@ -121,6 +127,10 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
           {trims.map((d) => (
             <path key={d} d={d} fill={kit.trim} />
           ))}
+          {garment.stripes?.map((d) => (
+            <path key={`stripe-${d}`} d={d} fill={kit.primary} />
+          ))}
+          {garment.knit && <rect width="400" height="440" fill={`url(#${id('knit')})`} />}
           {/* Sleeves sit slightly in shadow */}
           {garment.sleeveShade?.map((d, i) => (
             <path key={`sleeve-${i}`} d={d} fill="#000" fillOpacity="0.09" />
@@ -147,6 +157,18 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
             </g>
           ))}
         <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.25" strokeWidth="1.2" />
+        {/* Steel face guard on helmets */}
+        {side === 'front' && garment.grille && (
+          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+            {garment.grille.map((d) => (
+              <path key={`g-${d}`} d={d} stroke="#5f6770" strokeWidth="8" />
+            ))}
+            {garment.grille.map((d) => (
+              <path key={`gh-${d}`} d={d} stroke="#d9dee3" strokeWidth="2.5" transform="translate(-1 -1.5)" />
+            ))}
+          </g>
+        )}
+        {garment.button && <circle cx={garment.button[0]} cy={garment.button[1]} r="7" fill={kit.trim} stroke="#000" strokeOpacity="0.3" />}
       </g>
 
       {layout &&

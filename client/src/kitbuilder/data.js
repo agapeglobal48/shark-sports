@@ -28,6 +28,7 @@ export const COLOURWAYS = [
   { slug: 'navy-white', name: 'Navy & White', primary: '#13254a', secondary: '#ffffff', trim: '#ffffff' },
   { slug: 'orange-black', name: 'Orange & Black', primary: '#ff7a00', secondary: '#0c0e12', trim: '#0c0e12' },
   { slug: 'purple-white', name: 'Purple & White', primary: '#5b2a86', secondary: '#ffffff', trim: '#ffffff' },
+  { slug: 'whites-navy', name: 'Whites & Navy', primary: '#f4f1e8', secondary: '#13254a', trim: '#13254a' },
 ]
 
 // Colours offered for fine-tuning a kit, and for names and numbers.
@@ -71,13 +72,23 @@ export const SPORTS = [
       item('Goalkeeper Shirt', 'longSleeve', 'long-sleeved-football-shirts', 'Long sleeve shirt for goalkeepers.'),
       shorts('Football'),
       socks('Football'),
+      item('Goalkeeper Shorts', 'shorts', 'football-shorts', 'Shorts to match your goalkeeper shirt.'),
+      item('Football Training Top', 'quarterZip', 'quarter-zip-training-tops', 'Quarter zip top for training and warm-ups.'),
+      item('Football Training Pants', 'trousers', 'tracksuit-bottoms', 'Full length training pants with a fitted waistband.'),
     ],
   },
   {
     slug: 'rugby',
     name: 'Rugby',
     cover: { design: 'hoop', colourway: 'maroon-sky' },
-    products: [item('Rugby Shirt', 'rugby', 'bowls-and-polo-shirts', 'Short sleeve shirt with a placket collar.'), shorts('Rugby'), socks('Rugby')],
+    products: [
+      item('Rugby Shirt', 'rugby', 'bowls-and-polo-shirts', 'Short sleeve shirt with a placket collar.'),
+      shorts('Rugby'),
+      socks('Rugby'),
+      item('Rugby Training Top', 'quarterZip', 'quarter-zip-training-tops', 'Quarter zip top for training and warm-ups.'),
+      item('Rugby Training Pants', 'trousers', 'tracksuit-bottoms', 'Full length training pants with a fitted waistband.'),
+      item('Rugby Base Layer Leggings', 'leggings', 'tight-fit-training-bottoms', 'Tight fit leggings to wear under shorts.'),
+    ],
   },
   {
     slug: 'cricket',
@@ -85,6 +96,10 @@ export const SPORTS = [
     cover: { design: 'classic', colourway: 'royal-yellow' },
     products: [
       item('Cricket Shirt', 'polo', 'bowls-and-polo-shirts', 'Short sleeve shirt with a polo collar.'),
+      item('Cricket Sweater', 'sweater', 'hoodies-and-sweatshirts', 'Sleeveless V-neck knit with a contrast stripe at the neck and hem.'),
+      item('Cricket Pants', 'trousers', 'tracksuit-bottoms', 'Full length playing trousers with a fitted waistband.'),
+      item('Cricket Helmet', 'helmet', null, 'Batting helmet shell and peak in your club colours, with a steel face guard.', { sizes: ['Youth', 'Small', 'Medium', 'Large'] }),
+      item('Cricket Cap', 'cap', null, 'Six-panel cap with a peak in your club colours.', noSizes),
       item('Cricket Training Top', 'longSleeve', 'long-sleeved-football-shirts', 'Long sleeve top for training and cooler days.'),
     ],
   },
