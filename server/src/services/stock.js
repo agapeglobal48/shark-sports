@@ -30,3 +30,46 @@ export async function restockOrder(tx, order, { reason = 'CANCELLATION', actorId
     if (item.variantId) await moveStock(tx, { variantId: item.variantId, change: item.quantity, reason, orderId: order.id, actorId, note })
   }
 }
+
+/**
+ * Holds stock for an unpaid checkout so two shoppers can't buy the same last item.
+ * Locks the sizes (in id order, so two checkouts can't deadlock) and checks stock − reserved.
+ * Throws 409 with the same item list as priceBag when something has run out.
+ */
+export async function reserveStock(tx, orderId, lines) {
+  const sorted = [...lines].sort((a, b) => (a.variantId < b.variantId ? -1 : 1))
+  const problems = []
+  for (const l of sorted) {
+    const [row] = await tx.$queryRaw`SELECT stock, reserved FROM "Variant" WHERE id = ${l.variantId} FOR UPDATE`
+    const available = row ? Math.max(0, row.stock - row.reserved) : 0
+    if (available < l.quantity) {
+      problems.push({
+        variantId: l.variantId,
+        available,
+        message: available === 0 ? `${l.productName} (${l.size}) has sold out` : `Only ${available} left of ${l.productName} (${l.size})`,
+      })
+    }
+  }
+  if (problems.length) throw new AppError(409, 'Some items in your bag have changed. Please check your bag.', { items: problems })
+  for (const l of sorted) {
+    await tx.$executeRaw`UPDATE "Variant" SET reserved = reserved + ${l.quantity} WHERE id = ${l.variantId}`
+  }
+  await tx.order.update({ where: { id: orderId }, data: { stockReserved: true } })
+}
+
+/**
+ * Gives back the stock an unpaid order was holding. Safe to call more than once.
+ * Returns true if this call released it.
+ */
+export async function releaseReservation(tx, orderId) {
+  const { count } = await tx.order.updateMany({ where: { id: orderId, stockReserved: true }, data: { stockReserved: false } })
+  if (!count) return false
+  const items = await tx.orderItem.findMany({ where: { orderId, variantId: { not: null } }, select: { variantId: true, quantity: true }, orderBy: { variantId: 'asc' } })
+  for (const i of items) {
+    await tx.$executeRaw`UPDATE "Variant" SET reserved = GREATEST(0, reserved - ${i.quantity}) WHERE id = ${i.variantId}`
+  }
+  return true
+}
+
+/** Stock a shopper can buy right now. */
+export const availableStock = (v) => Math.max(0, v.stock - (v.reserved ?? 0))

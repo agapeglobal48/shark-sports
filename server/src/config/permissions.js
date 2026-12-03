@@ -24,6 +24,7 @@ export const PERMISSIONS = {
   'kit.review': 'Review Kit Builder requests and approve artwork',
   'kit.templates': 'Turn Kit Builder sports, items and designs on or off',
   'staff.manage': 'Invite staff, change their roles and suspend them',
+  'settings.manage': 'Change store, tax and security settings, email templates and see integrations',
 }
 
 export const ALL = '*'

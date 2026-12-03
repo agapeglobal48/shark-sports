@@ -8,7 +8,8 @@ import { audit } from '../utils/audit.js'
 import { newReference } from '../utils/refs.js'
 import { pick, toInt } from '../utils/query.js'
 import { orgApplicationUpdated, quoteIssued, kitStatusChanged } from '../services/notify.js'
-import { expireQuotes, quoteTotals } from '../services/quotes.js'
+import { expireQuotes, quoteTotals, outstandingPence } from '../services/quotes.js'
+import { quotePdf } from '../services/pdf.js'
 
 // Mounted at /api/admin
 const router = Router()
@@ -19,7 +20,7 @@ const quotes = requirePermission('quotes.manage')
 // ─── Organisations ───
 router.get('/organisations', b2b, async (req, res) => {
   const where = req.query.status ? { status: String(req.query.status) } : {}
-  const orgs = await prisma.organization.findMany({ where, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], include: { _count: { select: { members: true, teams: true, orders: true } } } })
+  const orgs = await prisma.organization.findMany({ where, orderBy: [{ status: 'asc' }, { createdAt: 'desc' }], include: { priceGroup: { select: { id: true, name: true, discountPercent: true } }, _count: { select: { members: true, teams: true, orders: true } } } })
   res.json({ organisations: orgs.map(({ _count, ...o }) => ({ ...o, memberCount: _count.members, teamCount: _count.teams, orderCount: _count.orders })) })
 })
 
@@ -32,10 +33,83 @@ router.get('/organisations/:id', b2b, async (req, res) => {
       bulkRequests: { orderBy: { createdAt: 'desc' }, take: 20 },
       quotes: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, number: true, version: true, status: true, totalPence: true, createdAt: true } },
       orders: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, orderNumber: true, status: true, paymentStatus: true, totalPence: true, createdAt: true } },
+      priceGroup: true,
+      salesOwner: { select: { id: true, name: true, email: true } },
     },
   })
   if (!org) throw new AppError(404, 'Organisation not found')
-  res.json({ organisation: org })
+  res.json({ organisation: { ...org, outstandingPence: await outstandingPence(org.id) } })
+})
+
+// PATCH /api/admin/organisations/:id/account { priceGroupId, paymentTerms, creditLimitPence, salesOwnerId }
+router.patch(
+  '/organisations/:id/account',
+  b2b,
+  body('priceGroupId').optional(nullable).isString(),
+  body('paymentTerms').optional(nullable).trim().isLength({ max: 100 }),
+  body('creditLimitPence').optional(nullable).isInt({ min: 0, max: 100_000_000 }).withMessage('Enter a credit limit in pounds, or leave empty for none').toInt(),
+  body('salesOwnerId').optional(nullable).isString(),
+  validate,
+  async (req, res) => {
+    const before = await prisma.organization.findUnique({ where: { id: req.params.id } })
+    if (!before) throw new AppError(404, 'Organisation not found')
+    const data = pick(req.body, ['priceGroupId', 'paymentTerms', 'creditLimitPence', 'salesOwnerId'])
+    for (const k of Object.keys(data)) if (data[k] === '') data[k] = null
+    if (data.salesOwnerId) {
+      const staff = await prisma.user.findFirst({ where: { id: data.salesOwnerId, role: 'ADMIN', isActive: true } })
+      if (!staff) throw new AppError(400, 'Choose an active staff member as account owner', { salesOwnerId: 'Choose a staff member' })
+    }
+    const org = await prisma.organization.update({ where: { id: before.id }, data, include: { priceGroup: true, salesOwner: { select: { id: true, name: true, email: true } } } })
+    await audit(req, {
+      action: 'organisation.account',
+      entityType: 'Organization',
+      entityId: org.id,
+      summary: `${org.name}: price group ${org.priceGroup?.name ?? 'none'}, terms ${org.paymentTerms ?? 'none'}, credit limit ${org.creditLimitPence != null ? `£${(org.creditLimitPence / 100).toFixed(2)}` : 'none'}`,
+      before: pick(before, ['priceGroupId', 'paymentTerms', 'creditLimitPence', 'salesOwnerId']),
+      after: data,
+    })
+    res.json({ organisation: org })
+  },
+)
+
+// ─── Price groups (trade pricing) ───
+router.get('/price-groups', b2b, async (req, res) => {
+  const groups = await prisma.priceGroup.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { orgs: true } } } })
+  res.json({ priceGroups: groups.map(({ _count, ...g }) => ({ ...g, orgCount: _count.orgs })) })
+})
+
+const priceGroupRules = [
+  body('name').trim().isLength({ min: 2, max: 60 }).withMessage('Name of 2–60 characters'),
+  body('discountPercent').isFloat({ min: 0, max: 90 }).withMessage('Discount of 0–90%').toFloat(),
+  body('description').optional(nullable).trim().isLength({ max: 300 }),
+]
+
+router.post('/price-groups', b2b, ...priceGroupRules, validate, async (req, res) => {
+  const g = await prisma.priceGroup.create({ data: pick(req.body, ['name', 'discountPercent', 'description']) }).catch((err) => {
+    throw err.code === 'P2002' ? new AppError(409, 'A price group with that name exists', { name: 'Name already used' }) : err
+  })
+  await audit(req, { action: 'pricegroup.create', entityType: 'PriceGroup', entityId: g.id, summary: `Price group ${g.name} (${g.discountPercent}% off)`, after: req.body })
+  res.status(201).json({ priceGroup: g })
+})
+
+router.patch('/price-groups/:id', b2b, ...priceGroupRules, validate, async (req, res) => {
+  const before = await prisma.priceGroup.findUnique({ where: { id: req.params.id } })
+  if (!before) throw new AppError(404, 'Price group not found')
+  const g = await prisma.priceGroup.update({ where: { id: before.id }, data: pick(req.body, ['name', 'discountPercent', 'description']) })
+  await audit(req, { action: 'pricegroup.update', entityType: 'PriceGroup', entityId: g.id, summary: `Price group ${g.name}: ${before.discountPercent}% → ${g.discountPercent}%`, before, after: req.body })
+  res.json({ priceGroup: g })
+})
+
+router.delete('/price-groups/:id', b2b, async (req, res) => {
+  const g = await prisma.priceGroup.delete({ where: { id: req.params.id } }).catch(() => null)
+  if (!g) throw new AppError(404, 'Price group not found')
+  await audit(req, { action: 'pricegroup.delete', entityType: 'PriceGroup', entityId: g.id, summary: `Deleted price group ${g.name}`, before: g })
+  res.json({ ok: true })
+})
+
+// Staff who can be an organisation's account owner.
+router.get('/sales-owners', b2b, async (req, res) => {
+  res.json({ staff: await prisma.user.findMany({ where: { role: 'ADMIN', isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, email: true } }) })
 })
 
 // PATCH /api/admin/organisations/:id { status, reviewNote }
@@ -92,6 +166,14 @@ router.get('/quotes', quotes, async (req, res) => {
   const where = req.query.status ? { status: String(req.query.status) } : {}
   const rows = await prisma.quote.findMany({ where, orderBy: { createdAt: 'desc' }, take: 200, include: { org: { select: { id: true, name: true } }, order: { select: { id: true, orderNumber: true } } } })
   res.json({ quotes: rows })
+})
+
+// GET /api/admin/quotes/:id/pdf
+router.get('/quotes/:id/pdf', quotes, async (req, res) => {
+  const q = await prisma.quote.findUnique({ where: { id: req.params.id }, include: { org: true } })
+  if (!q) throw new AppError(404, 'Quote not found')
+  const customer = q.userId ? await prisma.user.findUnique({ where: { id: q.userId }, select: { name: true } }) : null
+  await quotePdf(res, q, { org: q.org, customerName: customer?.name })
 })
 
 router.get('/quotes/:id', quotes, async (req, res) => {

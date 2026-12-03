@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { ArrowLeft, Download, Plus, Trash2 } from 'lucide-react'
 import { call } from '../api/client.js'
 import { useResource } from '../hooks/useResource.js'
 import { cx, formatPrice } from '../lib/format.js'
 import { date, dateTime } from '../lib/display.js'
-import { Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, useToast } from './ui.jsx'
+import { Button, Card, EmptyState, Field, Input, PageHeader, Select, Spinner, Textarea, useConfirm, useToast } from './ui.jsx'
 
 const firstError = (err) => Object.values(err.errors ?? {}).find((v) => typeof v === 'string') ?? err.message
 const toPence = (t) => Math.round(Number(String(t ?? '').replace(/[£,\s]/g, '') || 0) * 100)
@@ -58,6 +58,7 @@ export function Organisations() {
                 <span className="text-mute">
                   {o.type} · {o.contactName} · {o.contactEmail}
                 </span>
+                {o.priceGroup && <span className="rounded-full bg-blaze/15 px-2 py-0.5 text-[11px] font-bold text-blaze">{o.priceGroup.name}</span>}
                 <span className="ml-auto text-mute">
                   {o.memberCount} people · {o.teamCount} teams · {o.orderCount} orders
                 </span>
@@ -156,7 +157,179 @@ function OrgDetail({ id, onClose, onChange }) {
           )}
         </div>
       </div>
+      <AccountTerms org={o} onSaved={reload} />
     </Card>
+  )
+}
+
+// Trade price group, payment terms, credit limit and account owner for one organisation.
+function AccountTerms({ org, onSaved }) {
+  const toast = useToast()
+  const { data: groups } = useResource(() => call.get('/admin/price-groups'))
+  const { data: staff } = useResource(() => call.get('/admin/sales-owners'))
+  const [form, setForm] = useState({
+    priceGroupId: org.priceGroupId ?? '',
+    paymentTerms: org.paymentTerms ?? '',
+    creditLimit: org.creditLimitPence != null ? (org.creditLimitPence / 100).toFixed(2) : '',
+    salesOwnerId: org.salesOwnerId ?? '',
+  })
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await call.patch(`/admin/organisations/${org.id}/account`, {
+        priceGroupId: form.priceGroupId || null,
+        paymentTerms: form.paymentTerms || null,
+        creditLimitPence: form.creditLimit.trim() ? toPence(form.creditLimit) : null,
+        salesOwnerId: form.salesOwnerId || null,
+      })
+      toast('Account terms saved')
+      onSaved()
+    } catch (err) {
+      toast(firstError(err), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="mt-6 border-t border-line pt-6">
+      <p className="mb-1 font-bold">Account terms</p>
+      <p className="mb-4 text-sm text-mute">
+        Members of an approved organisation get their price group's discount automatically at checkout. The credit limit caps unpaid invoiced orders (currently{' '}
+        <strong className="text-bone">{formatPrice(org.outstandingPence ?? 0)}</strong> unpaid).
+      </p>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <Field label="Price group" hint={<Link to="/admin/price-groups" className="underline">Manage price groups</Link>}>
+          <Select value={form.priceGroupId} onChange={set('priceGroupId')}>
+            <option value="">Standard prices</option>
+            {groups?.priceGroups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name} ({Number(g.discountPercent)}% off)
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Payment terms" hint="e.g. Pay on order, 30 days">
+          <Input value={form.paymentTerms} onChange={set('paymentTerms')} maxLength={100} />
+        </Field>
+        <Field label="Credit limit (£)" hint="Leave empty for no limit">
+          <Input inputMode="decimal" value={form.creditLimit} onChange={set('creditLimit')} placeholder="No limit" />
+        </Field>
+        <Field label="Account owner">
+          <Select value={form.salesOwnerId} onChange={set('salesOwnerId')}>
+            <option value="">Nobody</option>
+            {staff?.staff.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Button type="submit" variant="primary" loading={busy} className="mt-4">
+        Save terms
+      </Button>
+    </form>
+  )
+}
+
+// ─── Trade pricing (price groups) ────────────────────────
+
+export function PriceGroups() {
+  const toast = useToast()
+  const confirm = useConfirm()
+  const { data, reload } = useResource(() => call.get('/admin/price-groups'))
+  const [edit, setEdit] = useState(null) // { id?, name, discountPercent, description }
+  const [busy, setBusy] = useState(false)
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      const body = { name: edit.name, discountPercent: Number(edit.discountPercent), description: edit.description || null }
+      if (edit.id) await call.patch(`/admin/price-groups/${edit.id}`, body)
+      else await call.post('/admin/price-groups', body)
+      toast('Price group saved')
+      setEdit(null)
+      reload()
+    } catch (err) {
+      toast(firstError(err), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(g) {
+    if (!(await confirm({ title: `Delete ${g.name}?`, message: `${g.orgCount} organisation(s) will go back to standard prices.` }))) return
+    try {
+      await call.del(`/admin/price-groups/${g.id}`)
+      reload()
+    } catch (err) {
+      toast(firstError(err), 'error')
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        title="Trade pricing"
+        subtitle="Price groups give approved clubs a percentage off catalogue prices. Assign a group to an organisation on the Clubs page. Discount codes still apply on top."
+        actions={
+          <Button variant="primary" icon={Plus} onClick={() => setEdit({ name: '', discountPercent: '10', description: '' })}>
+            New price group
+          </Button>
+        }
+      />
+      {edit && (
+        <Card title={edit.id ? `Edit ${edit.name}` : 'New price group'} className="mb-6">
+          <form onSubmit={save} className="grid gap-4 sm:grid-cols-3">
+            <Field label="Name">
+              <Input value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} required maxLength={60} placeholder="e.g. Schools" />
+            </Field>
+            <Field label="Discount (%)">
+              <Input type="number" min="0" max="90" step="0.5" value={edit.discountPercent} onChange={(e) => setEdit({ ...edit, discountPercent: e.target.value })} required />
+            </Field>
+            <Field label="Description (optional)">
+              <Input value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} maxLength={300} />
+            </Field>
+            <div className="flex gap-2 sm:col-span-3">
+              <Button type="submit" variant="primary" loading={busy}>
+                Save
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setEdit(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        </Card>
+      )}
+      {!data ? (
+        <Spinner />
+      ) : data.priceGroups.length === 0 ? (
+        <EmptyState title="No price groups yet" text="Create one (for example Schools at 10% off) and assign it to clubs." />
+      ) : (
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-coal">
+          {data.priceGroups.map((g) => (
+            <li key={g.id} className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+              <span className="font-bold">{g.name}</span>
+              <span className="rounded-full bg-blaze/15 px-2.5 py-1 text-xs font-bold text-blaze">{Number(g.discountPercent)}% off</span>
+              {g.description && <span className="text-mute">{g.description}</span>}
+              <span className="ml-auto text-mute">
+                {g.orgCount} organisation{g.orgCount === 1 ? '' : 's'}
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => setEdit({ ...g, discountPercent: String(Number(g.discountPercent)) })}>
+                Edit
+              </Button>
+              <Button size="sm" variant="ghost" icon={Trash2} onClick={() => remove(g)} aria-label={`Delete ${g.name}`} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   )
 }
 
@@ -380,7 +553,20 @@ export function QuoteEditor() {
       <PageHeader
         title={q ? `${q.number} v${q.version}` : 'New quote'}
         subtitle={q ? `For ${q.org?.name ?? 'a customer'}${q.kitDesign ? ` · kit request ${q.kitDesign.reference}` : ''}${q.bulkRequest ? ` · request ${q.bulkRequest.reference}` : ''}` : requestId ? 'From a bulk request' : kitId ? 'From a Kit Builder request' : 'Choose who it is for'}
-        actions={q && pill(q.status)}
+        actions={
+          q && (
+            <div className="flex items-center gap-2">
+              {q.status !== 'DRAFT' && (
+                <a href={`/api/admin/quotes/${q.id}/pdf`} download>
+                  <Button size="sm" icon={Download}>
+                    PDF
+                  </Button>
+                </a>
+              )}
+              {pill(q.status)}
+            </div>
+          )
+        }
       />
       {q?.responseNote && <p className="mb-4 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-sm">Customer's reply: “{q.responseNote}”</p>}
 

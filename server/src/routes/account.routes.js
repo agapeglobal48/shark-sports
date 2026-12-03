@@ -1,6 +1,8 @@
 import { Router } from 'express'
 import { body, param } from 'express-validator'
 import { prisma } from '../config/db.js'
+import { getSetting } from '../services/settings.js'
+import { invoicePdf } from '../services/pdf.js'
 import { requireAuth } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { AppError } from '../utils/AppError.js'
@@ -170,17 +172,18 @@ router.get('/cart', async (req, res) => {
   const now = new Date()
   const live = (p) => p.status === 'PUBLISHED' || (p.status === 'SCHEDULED' && p.publishAt <= now)
   const items = (cart?.items ?? [])
-    .filter((i) => live(i.variant.color.product) && i.variant.stock > 0)
-    .map(({ variant: v, quantity }) => ({
+    .map((i) => ({ ...i, available: Math.max(0, i.variant.stock - i.variant.reserved) }))
+    .filter((i) => live(i.variant.color.product) && i.available > 0)
+    .map(({ variant: v, quantity, available }) => ({
       variantId: v.id,
-      qty: Math.min(quantity, v.stock),
+      qty: Math.min(quantity, available),
       slug: v.color.product.slug,
       name: v.color.product.name,
       colorName: v.color.name,
       size: v.size,
       pricePence: v.pricePence ?? v.color.product.pricePence,
       image: v.color.media[0]?.url ?? null,
-      stock: v.stock,
+      stock: available,
     }))
   res.json({ items })
 })
@@ -224,28 +227,35 @@ async function ownOrder(req) {
   return order
 }
 
-function orderDetail(o) {
+const addressOf = (o, p) =>
+  o[`${p}FullName`] || o[`${p}Line1`]
+    ? { name: o[`${p}FullName`], line1: o[`${p}Line1`], line2: o[`${p}Line2`], city: o[`${p}City`], county: o[`${p}County`], postcode: o[`${p}Postcode`], country: o[`${p}Country`] }
+    : null
+
+function orderDetail(o, returnDays) {
   return {
     ...publicOrder(o),
     shipping: o.shipFullName
       ? { name: o.shipFullName, line1: o.shipLine1, line2: o.shipLine2, city: o.shipCity, county: o.shipCounty, postcode: o.shipPostcode, country: o.shipCountry }
       : null,
+    billing: addressOf(o, 'bill'),
+    vat: o.taxPence ? { includedPence: o.taxPence, ratePercent: Number(o.taxRate) } : null,
+    groupDiscountPence: o.groupDiscountPence,
     shipments: o.shipments.map((s) => ({ carrier: s.carrier, trackingNumber: s.trackingNumber, trackingUrl: s.trackingUrl, shippedAt: s.shippedAt, deliveredAt: s.deliveredAt, items: s.items })),
     refunds: o.refunds.map((r) => ({ amountPence: r.amountPence, createdAt: r.createdAt })),
     returns: o.returns.map((r) => ({ reference: r.reference, status: r.status, type: r.type, reason: r.reason, items: r.items, decisionNote: r.decisionNote, createdAt: r.createdAt })),
-    returnable: returnableItems(o),
+    returnable: returnableItems(o, returnDays),
   }
 }
 
-// Days after delivery (or dispatch) that a return can be requested. Set RETURN_WINDOW_DAYS on the server;
-// without it no time limit is applied (your returns policy still applies).
-const RETURN_DAYS = Number(process.env.RETURN_WINDOW_DAYS) || null
+// Days after delivery (or dispatch) that a return can be requested: Admin → Settings → Operations.
+const returnWindow = async () => Number((await getSetting('operations')).returnWindowDays) || null
 
-/** How many of each item can still be returned. */
-function returnableItems(order) {
+/** How many of each item can still be returned. Invoiced (quote) orders are handled by staff. */
+function returnableItems(order, RETURN_DAYS) {
   const paid = ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
   const sent = ['SHIPPED', 'PARTIALLY_SHIPPED', 'DELIVERED'].includes(order.shipmentStatus)
-  if (!paid || !sent || order.channel !== 'B2C') return []
+  if (!paid || !sent || order.paymentProvider === 'manual') return []
   if (RETURN_DAYS) {
     const from = order.shipments.at(-1)?.deliveredAt ?? order.shipments.at(-1)?.shippedAt ?? order.paidAt
     if (from && Date.now() - new Date(from).getTime() > RETURN_DAYS * 24 * 60 * 60 * 1000) return []
@@ -260,8 +270,15 @@ function returnableItems(order) {
     .filter((i) => i.quantity > 0)
 }
 
+// GET /api/account/orders/:orderNumber/invoice.pdf
+router.get('/orders/:orderNumber/invoice.pdf', async (req, res) => {
+  const order = await ownOrder(req)
+  await invoicePdf(res, order)
+})
+
 router.get('/orders/:orderNumber', async (req, res) => {
-  res.json({ order: orderDetail(await ownOrder(req)) })
+  const [order, days] = await Promise.all([ownOrder(req), returnWindow()])
+  res.json({ order: orderDetail(order, days) })
 })
 
 // POST /api/account/orders/:orderNumber/returns { type, reason, details, items: [{ orderItemId, quantity }] }
@@ -276,8 +293,8 @@ router.post(
   body('items.*.quantity').isInt({ min: 1, max: 100 }).toInt(),
   validate,
   async (req, res) => {
-    const order = await ownOrder(req)
-    const allowed = new Map(returnableItems(order).map((i) => [i.orderItemId, i.quantity]))
+    const [order, RETURN_DAYS] = await Promise.all([ownOrder(req), returnWindow()])
+    const allowed = new Map(returnableItems(order, RETURN_DAYS).map((i) => [i.orderItemId, i.quantity]))
     if (allowed.size === 0) throw new AppError(400, RETURN_DAYS ? `This order can't be returned online (more than ${RETURN_DAYS} days, or not yet sent). Please contact us.` : "This order can't be returned online yet. Please contact us.")
     for (const i of req.body.items) {
       if (!allowed.has(i.orderItemId)) throw new AppError(400, 'One of the items can no longer be returned')

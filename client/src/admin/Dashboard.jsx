@@ -8,9 +8,10 @@ import { dateTimeFmt } from '../lib/orderStatus.js'
 import { StatusBadge } from './Orders.jsx'
 import { missingDetails } from '../content/business.js'
 import { Button, Card, PageHeader, Spinner, StockPill } from './ui.jsx'
+import DashboardInsights from './DashboardInsights.jsx'
 
 export default function Dashboard() {
-  const { user } = useAuth()
+  const { user, can } = useAuth()
   const { data, loading, error } = useApi(adminApi.stats, 'stats')
 
   return (
@@ -53,6 +54,8 @@ export default function Dashboard() {
               <EyeOff size={14} /> {data.counts.hiddenProducts} hidden product{data.counts.hiddenProducts === 1 ? '' : 's'}
             </Link>
           )}
+
+          {can('reports.view') && <DashboardInsights />}
 
           <Card
             title="Latest orders"

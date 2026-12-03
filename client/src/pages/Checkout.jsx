@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Check, Loader2, ShoppingBag } from 'lucide-react'
+import { Check, FileDown, Loader2, ShoppingBag } from 'lucide-react'
 import { api } from '../api/client.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -118,12 +118,19 @@ export function CheckoutSuccess() {
         </ul>
         <dl className="mt-4 space-y-2 border-t border-line pt-4 text-sm">
           <Row label="Subtotal" value={formatPrice(order.subtotalPence)} />
+          {order.discountPence > 0 && <Row label={`Discount${order.promotionCode ? ` (${order.promotionCode})` : ''}`} value={`−${formatPrice(order.discountPence)}`} />}
           <Row label="Delivery" value={order.shippingPence ? formatPrice(order.shippingPence) : 'Free'} />
           <div className="flex justify-between pt-2 text-lg">
             <dt className="font-bold">Total paid</dt>
             <dd className="font-display text-3xl">{formatPrice(order.totalPence)}</dd>
           </div>
+          {order.vat && <Row label={`Includes VAT at ${order.vat.ratePercent}%`} value={formatPrice(order.vat.includedPence)} />}
         </dl>
+        {paid && (
+          <a href={`/api/checkout/session/${sessionId}/invoice.pdf`} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-blaze hover:underline">
+            <FileDown size={15} /> Download invoice (PDF)
+          </a>
+        )}
         {order.shipping && (
           <div className="mt-6 border-t border-line pt-6 text-sm">
             <p className="mb-2 text-xs font-bold uppercase tracking-widest text-mute">Delivering to</p>

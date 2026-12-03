@@ -8,6 +8,9 @@ import { audit, auditRequests } from '../utils/audit.js'
 import { pick, toInt } from '../utils/query.js'
 import { MANUAL_REASONS, moveStock } from '../services/stock.js'
 import { returnUpdated } from '../services/notify.js'
+import { getSetting } from '../services/settings.js'
+import { reportPdf } from '../services/pdf.js'
+import ExcelJS from 'exceljs'
 
 // Mounted at /api/admin (after the staff check in admin.routes.js)
 const router = Router()
@@ -22,10 +25,11 @@ const inventoryView = requirePermission('inventory.edit', 'products.view')
 router.get('/inventory', inventoryView, async (req, res) => {
   const { page, limit } = pageOf(req, 50)
   const s = String(req.query.search ?? '').trim()
-  const threshold = toInt(req.query.threshold, 5, { min: 0, max: 1000 })
+  const threshold = toInt(req.query.threshold, Number((await getSetting('operations')).lowStockThreshold) || 5, { min: 0, max: 1000 })
   const where = {
     ...(req.query.filter === 'low' && { stock: { gt: 0, lte: threshold } }),
     ...(req.query.filter === 'out' && { stock: 0 }),
+    ...(req.query.filter === 'reserved' && { reserved: { gt: 0 } }),
     ...(s && { OR: [{ sku: { contains: s, mode: 'insensitive' } }, { color: { product: { name: { contains: s, mode: 'insensitive' } } } }] }),
   }
   const [total, rows] = await Promise.all([
@@ -35,11 +39,12 @@ router.get('/inventory', inventoryView, async (req, res) => {
       orderBy: [{ stock: 'asc' }, { sku: 'asc' }],
       skip: (page - 1) * limit,
       take: limit,
-      select: { id: true, sku: true, size: true, stock: true, color: { select: { name: true, product: { select: { id: true, name: true, status: true } } } } },
+      select: { id: true, sku: true, size: true, stock: true, reserved: true, color: { select: { name: true, product: { select: { id: true, name: true, status: true } } } } },
     }),
   ])
   res.json({
-    variants: rows.map((v) => ({ id: v.id, sku: v.sku, size: v.size, stock: v.stock, colorName: v.color.name, productId: v.color.product.id, productName: v.color.product.name, productStatus: v.color.product.status })),
+    // stock = on hand; reserved = held by unpaid checkouts; available = what shoppers can buy.
+    variants: rows.map((v) => ({ id: v.id, sku: v.sku, size: v.size, stock: v.stock, reserved: v.reserved, available: Math.max(0, v.stock - v.reserved), colorName: v.color.name, productId: v.color.product.id, productName: v.color.product.name, productStatus: v.color.product.status })),
     threshold,
     pagination: paginate(page, limit, total),
   })
@@ -336,7 +341,7 @@ router.get(
     const { from, to } = range(req)
     const where = { ...SOLD, paidAt: { gte: from, lte: to } }
     const [orders, refunds, items, statusCounts, returns] = await Promise.all([
-      prisma.order.findMany({ where, select: { paidAt: true, totalPence: true, discountPence: true, shippingPence: true, channel: true } }),
+      prisma.order.findMany({ where, select: { paidAt: true, totalPence: true, discountPence: true, shippingPence: true, taxPence: true, channel: true } }),
       prisma.refund.findMany({ where: { status: 'SUCCEEDED', createdAt: { gte: from, lte: to } }, select: { amountPence: true } }),
       prisma.orderItem.findMany({ where: { order: where }, select: { productName: true, productSlug: true, quantity: true, unitPricePence: true, variant: { select: { color: { select: { product: { select: { category: { select: { name: true } } } } } } } } } }),
       prisma.order.groupBy({ by: ['status'], where: { createdAt: { gte: from, lte: to }, status: { not: 'PENDING' } }, _count: true }),
@@ -345,14 +350,24 @@ router.get(
     const gross = orders.reduce((n, o) => n + o.totalPence, 0)
     const refunded = refunds.reduce((n, r) => n + r.amountPence, 0)
     const days = new Map()
-    for (let d = new Date(from); d <= to; d = new Date(d.getTime() + 86400000)) days.set(d.toISOString().slice(0, 10), { date: d.toISOString().slice(0, 10), orders: 0, salesPence: 0 })
+    for (let d = new Date(from); d <= to; d = new Date(d.getTime() + 86400000)) days.set(d.toISOString().slice(0, 10), { date: d.toISOString().slice(0, 10), orders: 0, salesPence: 0, b2cPence: 0, b2bPence: 0 })
     for (const o of orders) {
       const day = days.get(o.paidAt.toISOString().slice(0, 10))
       if (day) {
         day.orders += 1
         day.salesPence += o.totalPence
+        day[o.channel === 'B2B' ? 'b2bPence' : 'b2cPence'] += o.totalPence
       }
     }
+    // Work in progress right now (not limited to the period).
+    const [toFulfil, returnsOpen, quotesOpen, requestsOpen, kitWaiting, invoicedUnpaid] = await Promise.all([
+      prisma.order.count({ where: { status: { in: ['PAID', 'PROCESSING'] } } }),
+      prisma.returnRequest.count({ where: { status: { in: ['REQUESTED', 'APPROVED', 'RECEIVED'] } } }),
+      prisma.quote.aggregate({ where: { status: { in: ['ISSUED', 'REVISION_REQUESTED'] } }, _count: true, _sum: { totalPence: true } }),
+      prisma.bulkRequest.count({ where: { status: 'SUBMITTED' } }),
+      prisma.kitDesign.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
+      prisma.order.aggregate({ where: { paymentProvider: 'manual', paymentStatus: 'UNPAID', status: { not: 'CANCELLED' } }, _count: true, _sum: { totalPence: true } }),
+    ])
     const byProduct = new Map()
     const byCategory = new Map()
     for (const i of items) {
@@ -375,7 +390,17 @@ router.get(
         discountsPence: orders.reduce((n, o) => n + o.discountPence, 0),
         b2bOrders: orders.filter((o) => o.channel === 'B2B').length,
         b2bPence: orders.filter((o) => o.channel === 'B2B').reduce((n, o) => n + o.totalPence, 0),
+        vatPence: orders.reduce((n, o) => n + (o.taxPence ?? 0), 0),
         returns,
+      },
+      pending: { toFulfil, returnsOpen },
+      pipeline: {
+        quotesOpen: quotesOpen._count,
+        quotesOpenPence: quotesOpen._sum.totalPence ?? 0,
+        requestsOpen,
+        kitWaiting,
+        invoicedUnpaid: invoicedUnpaid._count,
+        invoicedUnpaidPence: invoicedUnpaid._sum.totalPence ?? 0,
       },
       daily: [...days.values()],
       topProducts: [...byProduct.values()].sort((a, b) => b.salesPence - a.salesPence).slice(0, 10),
@@ -393,28 +418,122 @@ const csvCell = (v) => {
 const toCsv = (header, rows) => [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')
 const pounds = (p) => (p / 100).toFixed(2)
 
-// GET /api/admin/reports/export?type=orders|inventory|customers&from&to → CSV file
-router.get('/reports/export', reportsView, query('type').isIn(['orders', 'inventory', 'customers']), validate, async (req, res) => {
-  let csv
-  if (req.query.type === 'orders') {
+// The rows behind each export: { title, columns: [{ label, width?, align?, money? }], rows }
+async function exportData(type, req) {
+  if (type === 'orders') {
     const { from, to } = range(req)
     const orders = await prisma.order.findMany({ where: { createdAt: { gte: from, lte: to }, status: { not: 'PENDING' } }, orderBy: { createdAt: 'asc' }, include: { org: { select: { name: true } } } })
-    csv = toCsv(
-      ['Order', 'Date', 'Channel', 'Organisation', 'Email', 'Status', 'Payment', 'Delivery', 'Subtotal £', 'Discount £', 'Delivery £', 'Total £', 'Discount code'],
-      orders.map((o) => [o.orderNumber, o.createdAt, o.channel, o.org?.name, o.email, o.status, o.paymentStatus, o.shipmentStatus, pounds(o.subtotalPence), pounds(o.discountPence), pounds(o.shippingPence), pounds(o.totalPence), o.promotionCode]),
-    )
-  } else if (req.query.type === 'inventory') {
-    const variants = await prisma.variant.findMany({ orderBy: { sku: 'asc' }, include: { color: { include: { product: { select: { name: true, status: true } } } } } })
-    csv = toCsv(['SKU', 'Product', 'Colour', 'Size', 'Stock', 'Product status'], variants.map((v) => [v.sku, v.color.product.name, v.color.name, v.size, v.stock, v.color.product.status]))
-  } else {
-    // Customers: only details needed for running the shop (no addresses), and marketing consent.
-    const users = await prisma.user.findMany({ where: { role: 'CUSTOMER' }, orderBy: { createdAt: 'asc' }, select: { name: true, email: true, createdAt: true, isActive: true, marketingConsent: true } })
-    csv = toCsv(['Name', 'Email', 'Joined', 'Active', 'Marketing emails'], users.map((u) => [u.name, u.email, u.createdAt, u.isActive ? 'yes' : 'no', u.marketingConsent ? 'yes' : 'no']))
+    return {
+      title: `Orders ${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`,
+      columns: [
+        { label: 'Order', width: 1.3 },
+        { label: 'Date', width: 1.1, date: true },
+        { label: 'Channel', width: 0.8 },
+        { label: 'Organisation', width: 1.4 },
+        { label: 'Email', width: 2 },
+        { label: 'Status', width: 1 },
+        { label: 'Payment', width: 1 },
+        { label: 'Delivery', width: 1.1 },
+        { label: 'Subtotal £', money: true },
+        { label: 'Discount £', money: true },
+        { label: 'Delivery £', money: true },
+        { label: 'VAT incl. £', money: true },
+        { label: 'Total £', money: true },
+        { label: 'Code', width: 1 },
+      ],
+      rows: orders.map((o) => [o.orderNumber, o.createdAt, o.channel, o.org?.name, o.email, o.status, o.paymentStatus, o.shipmentStatus, o.subtotalPence, o.discountPence, o.shippingPence, o.taxPence, o.totalPence, o.promotionCode]),
+    }
   }
-  await audit(req, { action: 'report.export', entityType: 'Report', summary: `Exported ${req.query.type}${req.query.from ? ` ${req.query.from} to ${req.query.to ?? 'today'}` : ''}` })
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
-  res.setHeader('Content-Disposition', `attachment; filename="mako-${req.query.type}-${new Date().toISOString().slice(0, 10)}.csv"`)
-  res.send('﻿' + csv)
-})
+  if (type === 'inventory') {
+    const variants = await prisma.variant.findMany({ orderBy: { sku: 'asc' }, include: { color: { include: { product: { select: { name: true, status: true } } } } } })
+    return {
+      title: `Inventory on ${new Date().toISOString().slice(0, 10)}`,
+      columns: [{ label: 'SKU', width: 2 }, { label: 'Product', width: 2.5 }, { label: 'Colour' }, { label: 'Size', width: 0.7 }, { label: 'On hand', align: 'right', width: 0.8 }, { label: 'Reserved', align: 'right', width: 0.8 }, { label: 'Available', align: 'right', width: 0.8 }, { label: 'Status' }],
+      rows: variants.map((v) => [v.sku, v.color.product.name, v.color.name, v.size, v.stock, v.reserved, Math.max(0, v.stock - v.reserved), v.color.product.status]),
+    }
+  }
+  if (type === 'sales') {
+    const { from, to } = range(req)
+    const orders = await prisma.order.findMany({ where: { ...SOLD, paidAt: { gte: from, lte: to } }, select: { paidAt: true, totalPence: true, taxPence: true, discountPence: true, channel: true } })
+    const days = new Map()
+    for (const o of orders) {
+      const k = o.paidAt.toISOString().slice(0, 10)
+      const d = days.get(k) ?? { orders: 0, b2c: 0, b2b: 0, discount: 0, vat: 0 }
+      d.orders++
+      d[o.channel === 'B2B' ? 'b2b' : 'b2c'] += o.totalPence
+      d.discount += o.discountPence
+      d.vat += o.taxPence ?? 0
+      days.set(k, d)
+    }
+    return {
+      title: `Sales by day ${from.toISOString().slice(0, 10)} to ${to.toISOString().slice(0, 10)}`,
+      columns: [{ label: 'Date' }, { label: 'Orders', align: 'right' }, { label: 'Shop £', money: true }, { label: 'Clubs £', money: true }, { label: 'Discounts £', money: true }, { label: 'VAT incl. £', money: true }, { label: 'Total £', money: true }],
+      rows: [...days.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, d]) => [k, d.orders, d.b2c, d.b2b, d.discount, d.vat, d.b2c + d.b2b]),
+    }
+  }
+  // Customers: only details needed for running the shop (no addresses), and marketing consent.
+  const users = await prisma.user.findMany({ where: { role: 'CUSTOMER' }, orderBy: { createdAt: 'asc' }, select: { name: true, email: true, createdAt: true, isActive: true, marketingConsent: true } })
+  return {
+    title: 'Customers',
+    columns: [{ label: 'Name', width: 1.5 }, { label: 'Email', width: 2.5 }, { label: 'Joined', date: true }, { label: 'Active', width: 0.6 }, { label: 'Marketing emails', width: 1 }],
+    rows: users.map((u) => [u.name, u.email, u.createdAt, u.isActive ? 'yes' : 'no', u.marketingConsent ? 'yes' : 'no']),
+  }
+}
+
+// Formats a cell for CSV/PDF: money columns in pounds, dates as yyyy-mm-dd.
+const display = (col, v) => (v == null ? '' : col.money ? pounds(v) : v instanceof Date ? v.toISOString().slice(0, 10) : v)
+
+// GET /api/admin/reports/export?type=orders|inventory|customers|sales&format=csv|xlsx|pdf&from&to
+router.get(
+  '/reports/export',
+  reportsView,
+  query('type').isIn(['orders', 'inventory', 'customers', 'sales']),
+  query('format').optional().isIn(['csv', 'xlsx', 'pdf']),
+  validate,
+  async (req, res) => {
+    const type = req.query.type
+    const format = req.query.format ?? 'csv'
+    const data = await exportData(type, req)
+    await audit(req, { action: 'report.export', entityType: 'Report', summary: `Exported ${type} as ${format.toUpperCase()}${req.query.from ? ` ${req.query.from} to ${req.query.to ?? 'today'}` : ''}` })
+    const base = `mako-${type}-${new Date().toISOString().slice(0, 10)}`
+
+    if (format === 'pdf') {
+      return reportPdf(res, {
+        filename: `${base}.pdf`,
+        title: data.title,
+        subtitle: `${data.rows.length} rows · exported ${new Date().toLocaleString('en-GB')}`,
+        columns: data.columns.map((c) => ({ ...c, align: c.money ? 'right' : c.align })),
+        rows: data.rows.map((r) => r.map((v, i) => display(data.columns[i], v))),
+      })
+    }
+
+    if (format === 'xlsx') {
+      const wb = new ExcelJS.Workbook()
+      wb.creator = 'Mako Sports'
+      const ws = wb.addWorksheet(type[0].toUpperCase() + type.slice(1), { views: [{ state: 'frozen', ySplit: 1 }] })
+      ws.columns = data.columns.map((c) => ({
+        header: c.label,
+        width: Math.round(12 * (c.width ?? 1)) + 4,
+        style: c.money ? { numFmt: '£#,##0.00' } : c.date ? { numFmt: 'dd/mm/yyyy' } : {},
+      }))
+      ws.getRow(1).font = { bold: true }
+      // Real numbers and dates (not text), so totals and filters work in Excel. Text that looks like a formula is prefixed.
+      for (const r of data.rows) ws.addRow(r.map((v, i) => (v == null ? null : data.columns[i].money ? v / 100 : typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v)))
+      ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: data.columns.length } }
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.setHeader('Content-Disposition', `attachment; filename="${base}.xlsx"`)
+      await wb.xlsx.write(res)
+      return res.end()
+    }
+
+    const csv = toCsv(
+      data.columns.map((c) => c.label),
+      data.rows.map((r) => r.map((v, i) => display(data.columns[i], v))),
+    )
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8')
+    res.setHeader('Content-Disposition', `attachment; filename="${base}.csv"`)
+    res.send('\ufeff' + csv)
+  },
+)
 
 export default router

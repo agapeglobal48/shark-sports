@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { requirePermission, optionalAuth } from '../middleware/auth.js'
 import { validate } from '../middleware/validate.js'
 import { uploadMedia } from '../middleware/upload.js'
+import { checkUploads } from '../services/fileCheck.js'
 import { invalidateCatalog } from '../utils/cache.js'
 import { auditRequests } from '../utils/audit.js'
 import * as categories from '../controllers/category.controller.js'
@@ -79,7 +80,7 @@ router.delete('/variants/:id', productEdit, variants.deleteVariant)
 
 // ─── Images & videos ───
 // The permission check runs before multer so others can't push files into memory.
-router.post('/products/:id/media', productEdit, uploadMedia, mediaRules, validate, media.uploadProductMedia)
+router.post('/products/:id/media', productEdit, uploadMedia, checkUploads, mediaRules, validate, media.uploadProductMedia)
 router.patch('/media/:id', productEdit, mediaRules, validate, media.updateMedia)
 router.delete('/media/:id', productEdit, media.deleteMedia)
 

@@ -19,6 +19,7 @@ const staffSelect = {
   email: true,
   isActive: true,
   lastLoginAt: true,
+  mfaEnabledAt: true,
   createdAt: true,
   passwordHash: false,
   staffRoles: { select: { id: true, name: true } },
@@ -106,6 +107,17 @@ staffRouter.post('/staff/:id/resend-invite', async (req, res) => {
   const invite = await sendInvite(user, req.user)
   await audit(req, { action: 'staff.reinvite', entityType: 'User', entityId: user.id, summary: `Re-sent invitation to ${user.email}` })
   res.json(invite)
+})
+
+// POST /api/admin/staff/:id/reset-mfa — for someone who lost their phone. They sign in with
+// just their password next time and can set two-step login up again.
+staffRouter.post('/staff/:id/reset-mfa', async (req, res) => {
+  const user = await prisma.user.findFirst({ where: { id: req.params.id, role: 'ADMIN' }, select: { id: true, email: true, mfaEnabledAt: true } })
+  if (!user) throw new AppError(404, 'Staff member not found')
+  if (user.id === req.user.id) throw new AppError(400, 'Turn off your own two-step login from your account page')
+  await prisma.user.update({ where: { id: user.id }, data: { mfaEnabledAt: null, mfaSecret: null, mfaRecoveryCodes: [], tokenVersion: { increment: 1 } } })
+  await audit(req, { action: 'staff.mfa_reset', entityType: 'User', entityId: user.id, summary: `Reset two-step login for ${user.email}` })
+  res.json({ ok: true })
 })
 
 // PATCH /api/admin/staff/:id { roleIds?, isActive? }

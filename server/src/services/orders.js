@@ -4,8 +4,9 @@ import { stripe } from '../config/stripe.js'
 import { SHIPPING, CHECKOUT_EXPIRES_MINUTES } from '../config/shop.js'
 import { AppError } from '../utils/AppError.js'
 import { quoteBag } from './pricing.js'
-import { moveStock } from './stock.js'
+import { moveStock, reserveStock, releaseReservation, availableStock } from './stock.js'
 import { orderConfirmed } from './notify.js'
+import { getSetting, vatIncluded } from './settings.js'
 
 // Same rule as liveProductWhere(), for a product already loaded.
 const isLive = (p) => p.status === 'PUBLISHED' || (p.status === 'SCHEDULED' && p.publishAt && p.publishAt <= new Date())
@@ -14,9 +15,11 @@ const CLIENT_URL = () => process.env.CLIENT_URL || 'http://localhost:5173'
 
 // Readable order numbers without look-alike characters: "SS-7K2M9Q"
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-function newOrderNumber() {
+export async function newOrderNumber() {
+  const { orderPrefix } = await getSetting('operations')
+  const prefix = String(orderPrefix || 'SS').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6) || 'SS'
   const bytes = crypto.randomBytes(6)
-  return 'SS-' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('')
+  return prefix + '-' + Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('')
 }
 
 // Small JPEG thumbnail for Stripe's checkout page.
@@ -53,11 +56,13 @@ export async function priceBag(items) {
       problems.push({ variantId, available: 0, message: 'No longer available' })
       continue
     }
-    if (v.stock < quantity) {
+    // Stock held by other shoppers' unpaid checkouts isn't available.
+    const available = availableStock(v)
+    if (available < quantity) {
       problems.push({
         variantId,
-        available: v.stock,
-        message: v.stock === 0 ? `${v.color.product.name} (${v.size}) has sold out` : `Only ${v.stock} left of ${v.color.product.name} (${v.size})`,
+        available,
+        message: available === 0 ? `${v.color.product.name} (${v.size}) has sold out` : `Only ${available} left of ${v.color.product.name} (${v.size})`,
       })
       continue
     }
@@ -89,28 +94,44 @@ export async function startCheckout(items, user, { shippingMethodId, promoCode }
   const quote = await quoteBag(items, { shippingMethodId, promoCode, user })
   if (quote.promotion?.error) throw new AppError(400, quote.promotion.error, { promoCode: quote.promotion.error })
   const { lines, subtotalPence, discountPence, shippingPence, totalPence, shippingMethod } = quote
+  const { reservationMinutes } = await getSetting('operations')
+  const holdMinutes = Math.max(CHECKOUT_EXPIRES_MINUTES, Number(reservationMinutes) || CHECKOUT_EXPIRES_MINUTES)
 
+  // The order and its stock hold are created together: if anything sold out meanwhile, neither exists.
   let order
   for (let attempt = 0; !order; attempt++) {
+    const orderNumber = await newOrderNumber()
     try {
-      order = await prisma.order.create({
-        data: {
-          orderNumber: newOrderNumber(),
-          userId: user?.id ?? null,
-          email: user?.email ?? null,
-          subtotalPence,
-          shippingPence,
-          discountPence,
-          totalPence,
-          shippingMethod: shippingMethod.name,
-          promotionCode: quote.promotion?.code ?? null,
-          promotionId: quote.promotion?.id ?? null,
-          paymentStatus: 'PENDING',
-          paymentProvider: 'stripe',
-          items: { create: lines },
+      order = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.order.create({
+            data: {
+              orderNumber,
+              userId: user?.id ?? null,
+              email: user?.email ?? null,
+              channel: quote.orgId ? 'B2B' : 'B2C',
+              orgId: quote.orgId,
+              subtotalPence,
+              shippingPence,
+              discountPence,
+              groupDiscountPence: quote.groupDiscountPence,
+              totalPence,
+              taxPence: quote.vat.includedPence,
+              taxRate: quote.vat.registered ? quote.vat.ratePercent : null,
+              shippingMethod: shippingMethod.name,
+              promotionCode: quote.promotion?.error ? null : (quote.promotion?.code ?? null),
+              promotionId: quote.promotion?.id ?? null,
+              paymentStatus: 'PENDING',
+              paymentProvider: 'stripe',
+              items: { create: lines },
+            },
+            select: { id: true, orderNumber: true },
+          })
+          await reserveStock(tx, created.id, lines)
+          return created
         },
-        select: { id: true, orderNumber: true },
-      })
+        { timeout: 20_000, maxWait: 10_000 },
+      )
     } catch (err) {
       if (err.code !== 'P2002' || attempt >= 3) throw err // retry only on an order-number clash
     }
@@ -121,7 +142,15 @@ export async function startCheckout(items, user, { shippingMethodId, promoCode }
     // A discount is passed to Stripe as a one-off coupon for exactly this amount.
     const coupon =
       discountPence > 0
-        ? await stripe().coupons.create({ amount_off: discountPence, currency: 'gbp', duration: 'once', name: quote.promotion.code }, { idempotencyKey: `coupon-${order.id}` })
+        ? await stripe().coupons.create(
+            {
+              amount_off: discountPence,
+              currency: 'gbp',
+              duration: 'once',
+              name: [quote.priceGroup && `${quote.priceGroup.name} pricing`, quote.promotion?.id && quote.promotion.code].filter(Boolean).join(' + ').slice(0, 40) || 'Discount',
+            },
+            { idempotencyKey: `coupon-${order.id}` },
+          )
         : null
     session = await stripe().checkout.sessions.create(
       {
@@ -143,6 +172,7 @@ export async function startCheckout(items, user, { shippingMethodId, promoCode }
           },
         })),
         shipping_address_collection: { allowed_countries: SHIPPING.countries },
+        billing_address_collection: 'required',
         shipping_options: [
           {
             shipping_rate_data: {
@@ -158,13 +188,18 @@ export async function startCheckout(items, user, { shippingMethodId, promoCode }
         payment_intent_data: { metadata: { orderId: order.id, orderNumber: order.orderNumber } },
         success_url: `${CLIENT_URL()}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${CLIENT_URL()}/checkout/cancelled`,
-        expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_EXPIRES_MINUTES * 60 + 60,
+        expires_at: Math.floor(Date.now() / 1000) + holdMinutes * 60 + 60,
         locale: 'en-GB',
       },
       { idempotencyKey: `checkout-${order.id}` },
     )
   } catch (err) {
-    await prisma.order.delete({ where: { id: order.id } }).catch(() => {})
+    await prisma
+      .$transaction(async (tx) => {
+        await releaseReservation(tx, order.id)
+        await tx.order.delete({ where: { id: order.id } })
+      })
+      .catch(() => {})
     if (err instanceof AppError) throw err
     console.error('Stripe checkout failed:', err.message)
     throw new AppError(502, 'Could not start checkout. Please try again.')
@@ -186,6 +221,8 @@ export async function fulfilSession(session) {
   const ship = session.collected_information?.shipping_details ?? session.shipping_details ?? null
   const addr = ship?.address ?? {}
   const customer = session.customer_details ?? {}
+  const bill = customer.address ?? {}
+  const tax = await getSetting('tax')
 
   return prisma.$transaction(
     async (tx) => {
@@ -204,13 +241,24 @@ export async function fulfilSession(session) {
           shipPostcode: addr.postal_code ?? null,
           shipCountry: addr.country ?? 'GB',
           shipPhone: customer.phone ?? null,
+          billFullName: customer.name ?? null,
+          billLine1: bill.line1 ?? null,
+          billLine2: bill.line2 ?? null,
+          billCity: bill.city ?? null,
+          billCounty: bill.state ?? null,
+          billPostcode: bill.postal_code ?? null,
+          billCountry: bill.country ?? null,
           paymentRef: typeof session.payment_intent === 'string' ? session.payment_intent : (session.payment_intent?.id ?? null),
-          ...(session.amount_total != null && { totalPence: session.amount_total }),
+          ...(session.amount_total != null && {
+            totalPence: session.amount_total,
+            ...(tax.vatRegistered && { taxPence: vatIncluded(session.amount_total, Number(tax.vatRate) || 0), taxRate: Number(tax.vatRate) || 0 }),
+          }),
         },
       })
       if (count === 0) return false // already handled
 
-      // Take everything out of stock, recording each sale in the stock history.
+      // The hold becomes a sale: release the reservation, then take everything out of stock.
+      await releaseReservation(tx, orderId)
       const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } })
       for (const item of order.items) {
         if (item.variantId) await moveStock(tx, { variantId: item.variantId, change: -item.quantity, reason: 'SALE', orderId })
@@ -226,9 +274,59 @@ export async function fulfilSession(session) {
   })
 }
 
-/** An unpaid checkout timed out: mark the order cancelled. */
+/** An unpaid checkout timed out: cancel the order and give its stock back. */
 export async function expireSession(session) {
   const orderId = session.metadata?.orderId || session.client_reference_id
   if (!orderId) return
-  await prisma.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'CANCELLED' } })
+  await cancelPending(orderId)
+}
+
+/** Cancels an unpaid order and releases its stock hold. Does nothing if it was paid meanwhile. */
+export async function cancelPending(orderId) {
+  return prisma.$transaction(async (tx) => {
+    const { count } = await tx.order.updateMany({ where: { id: orderId, status: 'PENDING' }, data: { status: 'CANCELLED' } })
+    if (count) await releaseReservation(tx, orderId)
+    return count > 0
+  })
+}
+
+/**
+ * Safety net for missed webhooks: finds unpaid checkouts past their expiry and settles them.
+ * Asks Stripe first, so a payment that arrived without a webhook is still honoured.
+ */
+export async function sweepExpiredCheckouts() {
+  const { reservationMinutes } = await getSetting('operations')
+  const holdMinutes = Math.max(CHECKOUT_EXPIRES_MINUTES, Number(reservationMinutes) || CHECKOUT_EXPIRES_MINUTES)
+  const cutoff = new Date(Date.now() - (holdMinutes + 5) * 60_000)
+  const stale = await prisma.order.findMany({
+    where: { status: 'PENDING', paymentProvider: 'stripe', createdAt: { lt: cutoff } },
+    select: { id: true, stripeSessionId: true },
+    take: 50,
+  })
+  let paid = 0
+  let cancelled = 0
+  for (const o of stale) {
+    try {
+      if (o.stripeSessionId && process.env.STRIPE_SECRET_KEY) {
+        const session = await stripe().checkout.sessions.retrieve(o.stripeSessionId)
+        if (await fulfilSession(session)) {
+          paid++
+          continue
+        }
+        if (session.status === 'open') await stripe().checkout.sessions.expire(o.stripeSessionId).catch(() => {})
+      }
+      if (await cancelPending(o.id)) cancelled++
+    } catch (err) {
+      console.error(`Checkout sweep failed for order ${o.id}:`, err.message)
+    }
+  }
+  return { checked: stale.length, paid, cancelled }
+}
+
+/** Runs the sweep every 5 minutes. */
+export function startCheckoutSweeper() {
+  const run = () => sweepExpiredCheckouts().then((r) => r.checked && console.log('Checkout sweep:', r)).catch((err) => console.error('Checkout sweep:', err.message))
+  const timer = setInterval(run, 5 * 60_000)
+  timer.unref()
+  setTimeout(run, 30_000).unref()
 }

@@ -2,6 +2,7 @@ import { prisma } from '../config/db.js'
 import { AppError } from '../utils/AppError.js'
 import { COOKIE_NAME, verifyToken } from '../utils/token.js'
 import { can, permissionsOf } from '../config/permissions.js'
+import { getSetting } from '../services/settings.js'
 
 const userSelect = {
   id: true,
@@ -12,6 +13,7 @@ const userSelect = {
   isActive: true,
   tokenVersion: true,
   emailVerifiedAt: true,
+  mfaEnabledAt: true,
   marketingConsent: true,
   createdAt: true,
   staffRoles: { select: { id: true, name: true, permissions: true } },
@@ -32,7 +34,7 @@ async function userFromRequest(req) {
   if (!user || !user.isActive || (payload.tv ?? 0) !== user.tokenVersion) return null
   // eslint-disable-next-line no-unused-vars
   const { tokenVersion, ...rest } = user
-  return { ...rest, permissions: permissionsOf(user) }
+  return { ...rest, mfaEnabled: Boolean(user.mfaEnabledAt), permissions: permissionsOf(user) }
 }
 
 // Requires a logged-in user. Sets req.user.
@@ -48,6 +50,10 @@ export async function requireAdmin(req, res, next) {
   if (!req.user) req.user = await userFromRequest(req)
   if (!req.user) throw new AppError(401, 'Please log in to continue')
   if (req.user.role !== 'ADMIN' || req.user.permissions.length === 0) throw new AppError(403, 'Staff access only')
+  // Optional rule (Admin → Settings → Security): staff must turn on two-step login first.
+  if (!req.user.mfaEnabled && (await getSetting('security')).requireStaffMfa) {
+    throw new AppError(403, 'Set up two-step login on your account before using the admin.', { code: 'MFA_SETUP_REQUIRED' })
+  }
   next()
 }
 

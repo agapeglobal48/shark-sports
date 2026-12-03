@@ -20,11 +20,19 @@ export function AuthProvider({ children }) {
     refresh().finally(() => setReady(true))
   }, [refresh])
 
+  // Returns { mfaRequired, mfaTicket } when a code is needed next (then call loginMfa).
   const login = useCallback(async (email, password) => {
-    const u = await api.login({ email, password })
+    const d = await api.login({ email, password })
+    if (d.mfaRequired) return d
     // /me includes staff permissions, which the login reply doesn't.
     await refresh()
-    return u
+    return d
+  }, [refresh])
+
+  const loginMfa = useCallback(async (ticket, code) => {
+    const d = await api.loginMfa(ticket, code)
+    await refresh()
+    return d
   }, [refresh])
 
   // details: { name, email, password, acceptTerms, marketingConsent }
@@ -43,8 +51,8 @@ export function AuthProvider({ children }) {
     const permissions = user?.permissions ?? []
     // Staff permission check, e.g. can('products.edit'). '*' = Super admin.
     const can = (p) => permissions.includes('*') || permissions.includes(p)
-    return { user, ready, isAdmin: user?.role === 'ADMIN' && permissions.length > 0, can, login, register, logout, refresh, setUser }
-  }, [user, ready, login, register, logout, refresh])
+    return { user, ready, isAdmin: user?.role === 'ADMIN' && permissions.length > 0, can, login, loginMfa, register, logout, refresh, setUser }
+  }, [user, ready, login, loginMfa, register, logout, refresh])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { ArrowLeft, ExternalLink, Package, Printer, Truck } from 'lucide-react'
+import { ArrowLeft, ExternalLink, FileDown, Package, Printer, Truck } from 'lucide-react'
 import { call } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useResource } from '../hooks/useResource.js'
@@ -55,6 +55,11 @@ export default function AccountOrder() {
                   <Printer size={15} /> Receipt
                 </span>
               </Link>
+              <a href={`/api/account/orders/${order.orderNumber}/invoice.pdf`} className="btn btn-ghost !px-4 !py-2">
+                <span className="flex items-center gap-2">
+                  <FileDown size={15} /> Invoice PDF
+                </span>
+              </a>
             </div>
           </div>
 
@@ -150,8 +155,13 @@ export default function AccountOrder() {
 
             <div className="space-y-6">
               {order.shipping && (
-                <Panel title="Address">
+                <Panel title="Delivery address">
                   <p className="text-sm leading-relaxed text-bone/85">{[order.shipping.name, order.shipping.line1, order.shipping.line2, order.shipping.city, order.shipping.county, order.shipping.postcode].filter(Boolean).join(', ')}</p>
+                </Panel>
+              )}
+              {order.billing && (
+                <Panel title="Billing address">
+                  <p className="text-sm leading-relaxed text-bone/85">{[order.billing.name, order.billing.line1, order.billing.line2, order.billing.city, order.billing.county, order.billing.postcode].filter(Boolean).join(', ')}</p>
                 </Panel>
               )}
               {order.refunds.length > 0 && (
@@ -188,10 +198,16 @@ function Totals({ order }) {
         <dt>Subtotal</dt>
         <dd>{formatPrice(order.subtotalPence)}</dd>
       </div>
-      {order.discountPence > 0 && (
+      {order.groupDiscountPence > 0 && (
+        <div className="flex justify-between text-blaze">
+          <dt>Club pricing</dt>
+          <dd>−{formatPrice(order.groupDiscountPence)}</dd>
+        </div>
+      )}
+      {order.discountPence - (order.groupDiscountPence ?? 0) > 0 && (
         <div className="flex justify-between text-blaze">
           <dt>Discount{order.promotionCode && ` (${order.promotionCode})`}</dt>
-          <dd>−{formatPrice(order.discountPence)}</dd>
+          <dd>−{formatPrice(order.discountPence - (order.groupDiscountPence ?? 0))}</dd>
         </div>
       )}
       <div className="flex justify-between text-mute">
@@ -202,6 +218,12 @@ function Totals({ order }) {
         <dt>Total</dt>
         <dd>{formatPrice(order.totalPence)}</dd>
       </div>
+      {order.vat && (
+        <div className="flex justify-between text-xs text-mute">
+          <dt>Includes VAT at {order.vat.ratePercent}%</dt>
+          <dd>{formatPrice(order.vat.includedPence)}</dd>
+        </div>
+      )}
     </dl>
   )
 }
@@ -348,7 +370,13 @@ export function OrderReceipt() {
           <p className="flex justify-between border-t border-black pt-1 font-bold">
             <span>Total paid</span> <span>{formatPrice(order.totalPence)}</span>
           </p>
-          <p className="text-xs text-black/60">Prices include VAT where it applies.</p>
+          {order.vat ? (
+            <p className="flex justify-between text-xs text-black/60">
+              <span>Includes VAT at {order.vat.ratePercent}%</span> <span>{formatPrice(order.vat.includedPence)}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-black/60">No VAT charged.</p>
+          )}
         </div>
       </div>
     </div>

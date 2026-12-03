@@ -633,6 +633,11 @@ export function QuoteCard({ quote, canRespond, respondUrl, onDone }) {
         </h3>
         <Badge status={quote.status === 'CONVERTED' ? 'CONVERTED' : quote.status} />
         <span className="ml-auto text-sm text-mute">{quote.expiresAt && (open ? `Valid until ${date(quote.expiresAt)}` : `Issued ${date(quote.issuedAt)}`)}</span>
+        {respondUrl && (
+          <a href={`/api${respondUrl.replace(/\/respond$/, '/pdf')}`} download className="text-sm font-bold text-blaze hover:underline">
+            PDF
+          </a>
+        )}
       </div>
       <table className="mt-4 w-full text-left text-sm">
         <thead className="text-xs uppercase tracking-widest text-mute">
@@ -734,6 +739,9 @@ function Orders() {
                 <Badge status={o.paymentStatus} />
                 <Badge status={o.shipmentStatus} />
                 <span className="ml-auto font-bold">{formatPrice(o.totalPence)}</span>
+                <a href={`/api/business/orders/${o.orderNumber}/invoice.pdf`} download className="font-bold text-blaze hover:underline">
+                  Invoice
+                </a>
               </div>
               {o.shipments.map((s, i) => (
                 <p key={i} className="mt-2 text-mute">

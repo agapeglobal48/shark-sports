@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { BarChart3, Boxes, Building2, ClipboardList, ExternalLink, FileText, History, LayoutDashboard, LogOut, Mail, Menu, Package, Percent, Settings2, Shirt, ShoppingCart, Tags, Truck, Undo2, UserRound, Users, X } from 'lucide-react'
+import { BadgePercent, BarChart3, Boxes, Building2, ClipboardList, ExternalLink, FileText, History, LayoutDashboard, LogOut, Mail, Menu, Package, Percent, Settings2, Shirt, SlidersHorizontal, ShoppingCart, Tags, Truck, Undo2, UserRound, Users, X } from 'lucide-react'
 import { LOGO } from '../config.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { cx } from '../lib/format.js'
 import { ConfirmProvider, Spinner, ToastProvider } from './ui.jsx'
+import TwoStepSetup from '../components/TwoStepSetup.jsx'
 
 // Each section shows only to staff with one of its permissions.
 const NAV = [
@@ -23,6 +24,7 @@ const NAV = [
   { to: '/admin/messages', label: 'Messages', icon: Mail, perms: ['support.manage'] },
   { group: 'Clubs & custom kit' },
   { to: '/admin/clubs', label: 'Clubs', icon: Building2, perms: ['b2b.manage'] },
+  { to: '/admin/price-groups', label: 'Trade pricing', icon: BadgePercent, perms: ['b2b.manage'] },
   { to: '/admin/bulk-requests', label: 'Bulk requests', icon: ClipboardList, perms: ['b2b.manage'] },
   { to: '/admin/kit-requests', label: 'Kit requests', icon: Shirt, perms: ['kit.review'] },
   { to: '/admin/quotes', label: 'Quotes', icon: FileText, perms: ['quotes.manage'] },
@@ -32,6 +34,7 @@ const NAV = [
   { to: '/admin/content', label: 'Content', icon: FileText, perms: ['content.edit'] },
   { to: '/admin/staff', label: 'Staff & roles', icon: Users, perms: ['staff.manage'] },
   { to: '/admin/audit', label: 'Audit log', icon: History, perms: ['audit.view'] },
+  { to: '/admin/settings', label: 'Settings', icon: SlidersHorizontal, perms: ['settings.manage'] },
 ]
 
 // Menu items this person can use, with a heading only above groups that have any.
@@ -81,6 +84,22 @@ export default function AdminLayout() {
           <Link to="/" className="btn btn-primary mt-6">
             <span>Back to the store</span>
           </Link>
+        </div>
+      </div>
+    )
+  }
+
+  // Admin → Settings → Security can require staff to use two-step login.
+  if (user.mfaSetupRequired) {
+    return (
+      <div className="grid min-h-screen place-items-center bg-ink px-4 py-16 text-bone">
+        <div className="w-full max-w-md rounded-2xl border border-line bg-coal p-8">
+          <p className="font-display text-4xl uppercase">Two-step login required</p>
+          <p className="mb-6 mt-2 text-sm text-mute">Staff accounts must use an authenticator app. Set it up now to continue to the admin.</p>
+          <TwoStepSetup />
+          <button onClick={logout} className="mt-6 text-sm text-mute hover:text-bone">
+            Log out
+          </button>
         </div>
       </div>
     )

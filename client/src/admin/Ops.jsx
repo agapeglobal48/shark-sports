@@ -78,6 +78,7 @@ export function Inventory() {
             ['', 'All'],
             ['low', `Low (≤ ${data?.threshold ?? 5})`],
             ['out', 'Out of stock'],
+            ['reserved', 'In checkouts'],
           ]}
         />
         <Input className="max-w-xs" placeholder="Search SKU or product" defaultValue={search} onKeyDown={(e) => e.key === 'Enter' && (setSearch(e.target.value.trim()), setPage(1))} aria-label="Search inventory" />
@@ -98,7 +99,12 @@ export function Inventory() {
                 <span className="text-mute">
                   {v.colorName} · {v.size}
                 </span>
-                <span className={cx('ml-auto rounded-full px-2.5 py-1 text-xs font-bold', v.stock === 0 ? 'bg-red-500/15 text-red-300' : v.stock <= data.threshold ? 'bg-amber-500/15 text-amber-200' : 'bg-bone/10')}>{v.stock} in stock</span>
+                {v.reserved > 0 && (
+                  <span className="ml-auto text-xs text-mute" title="Held by shoppers who are paying right now. Released automatically if they don't finish.">
+                    {v.reserved} in checkouts · {v.available} available
+                  </span>
+                )}
+                <span className={cx('rounded-full px-2.5 py-1 text-xs font-bold', !v.reserved && 'ml-auto', v.stock === 0 ? 'bg-red-500/15 text-red-300' : v.stock <= data.threshold ? 'bg-amber-500/15 text-amber-200' : 'bg-bone/10')}>{v.stock} on hand</span>
                 <Button size="sm" variant="ghost" icon={History} onClick={() => setOpen(open === v.id ? null : v.id)}>
                   {can('inventory.edit') ? 'Adjust / history' : 'History'}
                 </Button>

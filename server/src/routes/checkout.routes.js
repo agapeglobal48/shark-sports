@@ -9,6 +9,7 @@ import { validate } from '../middleware/validate.js'
 import { AppError } from '../utils/AppError.js'
 import { startCheckout, fulfilSession, expireSession } from '../services/orders.js'
 import { quoteBag, shippingMethods } from '../services/pricing.js'
+import { invoicePdf } from '../services/pdf.js'
 
 const router = Router()
 
@@ -45,6 +46,9 @@ router.post(
     res.json({
       subtotalPence: q.subtotalPence,
       discountPence: q.discountPence,
+      groupDiscountPence: q.groupDiscountPence,
+      priceGroup: q.priceGroup,
+      vat: q.vat,
       shippingPence: q.shippingPence,
       totalPence: q.totalPence,
       shippingMethodId: q.shippingMethod.id,
@@ -84,6 +88,13 @@ router.get('/checkout/session/:id', param('id').matches(/^cs_[A-Za-z0-9_]+$/), v
   res.json({ order: publicOrder(order) })
 })
 
+// GET /api/checkout/session/:id/invoice.pdf — receipt for guests (the session id is the secret link)
+router.get('/checkout/session/:id/invoice.pdf', param('id').matches(/^cs_[A-Za-z0-9_]+$/), validate, async (req, res) => {
+  const order = await prisma.order.findUnique({ where: { stripeSessionId: req.params.id }, include: { items: true, refunds: true } })
+  if (!order || !order.paidAt) throw new AppError(404, 'Order not found')
+  await invoicePdf(res, order)
+})
+
 // GET /api/orders/mine — the logged-in customer's orders
 router.get('/orders/mine', requireAuth, async (req, res) => {
   const orders = await prisma.order.findMany({
@@ -107,12 +118,17 @@ export function publicOrder(o) {
     paidAt: o.paidAt,
     subtotalPence: o.subtotalPence,
     discountPence: o.discountPence,
+    groupDiscountPence: o.groupDiscountPence ?? 0,
     shippingPence: o.shippingPence,
+    vat: o.taxPence ? { includedPence: o.taxPence, ratePercent: Number(o.taxRate) } : null,
     totalPence: o.totalPence,
     shippingMethod: o.shippingMethod,
     promotionCode: o.promotionCode,
     shipping: o.shipFullName
       ? { name: o.shipFullName, line1: o.shipLine1, line2: o.shipLine2, city: o.shipCity, postcode: o.shipPostcode }
+      : null,
+    billing: o.billLine1
+      ? { name: o.billFullName, line1: o.billLine1, line2: o.billLine2, city: o.billCity, postcode: o.billPostcode, country: o.billCountry }
       : null,
     items: o.items.map((i) => ({
       id: i.id,

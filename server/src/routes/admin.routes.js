@@ -2,12 +2,14 @@ import { Router } from 'express'
 import { prisma } from '../config/db.js'
 import { requireAdmin, requirePermission } from '../middleware/auth.js'
 import { liveProductWhere } from '../utils/visibility.js'
+import { getSetting } from '../services/settings.js'
 import orderRoutes from './admin-orders.routes.js'
 import { staffRouter, auditRouter } from './admin-staff.routes.js'
 import { adminCms } from './cms.routes.js'
 import opsRoutes from './admin-ops.routes.js'
 import b2bRoutes from './admin-b2b.routes.js'
 import kitAdminRoutes from './admin-kit.routes.js'
+import settingsRoutes from './admin-settings.routes.js'
 
 // Mounted at /api/admin — everything here is admin-only.
 const router = Router()
@@ -18,13 +20,13 @@ router.use('/content', adminCms)
 router.use('/kit', kitAdminRoutes)
 router.use(opsRoutes)
 router.use(b2bRoutes)
+router.use(settingsRoutes)
 
 const PAID_STATUSES = ['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED']
 
-export const LOW_STOCK = 5
-
 // GET /api/admin/stats — numbers and stock alerts for the dashboard
 router.get('/stats', requirePermission('dashboard.view'), async (req, res) => {
+  const LOW_STOCK = Number((await getSetting('operations')).lowStockThreshold) || 5
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000)
   const [products, activeProducts, categories, brands, lowStock, outOfStockProducts, toFulfil, revenue, recentOrders] = await Promise.all([
     prisma.product.count(),
@@ -73,7 +75,7 @@ router.get('/stats', requirePermission('dashboard.view'), async (req, res) => {
     prisma.kitDesign.count({ where: { status: { in: ['SUBMITTED', 'UNDER_REVIEW'] } } }),
     prisma.quote.count({ where: { status: 'ISSUED', expiresAt: { gt: new Date(), lte: soon } } }),
     prisma.organization.count({ where: { status: 'PENDING' } }),
-    prisma.order.count({ where: { channel: 'B2B', paymentStatus: 'UNPAID', status: { not: 'CANCELLED' } } }),
+    prisma.order.count({ where: { paymentProvider: 'manual', paymentStatus: 'UNPAID', status: { not: 'CANCELLED' } } }),
   ])
 
   res.json({

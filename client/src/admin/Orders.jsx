@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Copy, ExternalLink, PackageCheck, Search, XCircle } from 'lucide-react'
+import { ArrowLeft, Copy, ExternalLink, FileText, PackageCheck, Printer, Search, XCircle } from 'lucide-react'
 import { adminApi } from '../api/client.js'
 import { useApi } from '../hooks/useApi.js'
 import { cldImage, cx, formatPrice } from '../lib/format.js'
@@ -185,9 +185,13 @@ export function OrderDetail() {
   if (loading && !order) return <Spinner />
 
   const next = NEXT_STEP[order.status]
-  const paid = Boolean(order.paidAt) || order.channel === 'B2B'
+  const paid = Boolean(order.paidAt) || order.paymentProvider === 'manual'
   const canClose = paid && !['CANCELLED', 'REFUNDED'].includes(order.status)
   const address = [order.shipFullName, order.shipLine1, order.shipLine2, order.shipCity, order.shipCounty, order.shipPostcode, order.shipCountry === 'GB' ? 'United Kingdom' : order.shipCountry]
+    .filter(Boolean)
+    .join('\n')
+
+  const billing = [order.billFullName, order.billLine1, order.billLine2, order.billCity, order.billCounty, order.billPostcode, order.billCountry === 'GB' ? 'United Kingdom' : order.billCountry]
     .filter(Boolean)
     .join('\n')
 
@@ -200,7 +204,21 @@ export function OrderDetail() {
         title={order.orderNumber}
         subtitle={`${paid ? 'Paid' : 'Started'} ${dateTimeFmt.format(new Date(order.paidAt ?? order.createdAt))}`}
         actions={
-          <span className="flex flex-wrap gap-2">
+          <span className="flex flex-wrap items-center gap-2">
+            {paid && (
+              <>
+                <a href={`/api/admin/orders/${order.id}/invoice.pdf`} target="_blank" rel="noreferrer">
+                  <Button size="sm" icon={FileText}>
+                    Invoice
+                  </Button>
+                </a>
+                <a href={`/api/admin/orders/${order.id}/packing-slip.pdf`} target="_blank" rel="noreferrer">
+                  <Button size="sm" icon={Printer}>
+                    Packing slip
+                  </Button>
+                </a>
+              </>
+            )}
             {order.channel === 'B2B' && <span className="rounded-full bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold uppercase text-sky-300">Club{order.org ? `: ${order.org.name}` : ''}</span>}
             <StatusBadge status={order.status} />
             <span className="rounded-full bg-bone/10 px-2.5 py-1 text-[11px] font-bold uppercase">{order.paymentStatus.replace('_', ' ').toLowerCase()}</span>
@@ -254,6 +272,7 @@ export function OrderDetail() {
         <Card className="mb-6">
           <p className="text-sm text-mute">
             This checkout was started but never paid{order.status === 'CANCELLED' ? ' and has expired' : ''}. Nothing needs doing; no stock was taken.
+            {order.stockReserved && ' Its items are held for the shopper until the checkout expires.'}
           </p>
         </Card>
       )}
@@ -284,10 +303,16 @@ export function OrderDetail() {
               <dt className="text-mute">Subtotal</dt>
               <dd>{formatPrice(order.subtotalPence)}</dd>
             </div>
-            {order.discountPence > 0 && (
+            {order.groupDiscountPence > 0 && (
+              <div className="flex justify-between">
+                <dt className="text-mute">Trade pricing</dt>
+                <dd>−{formatPrice(order.groupDiscountPence)}</dd>
+              </div>
+            )}
+            {order.discountPence - (order.groupDiscountPence ?? 0) > 0 && (
               <div className="flex justify-between">
                 <dt className="text-mute">Discount{order.promotionCode && ` (${order.promotionCode})`}</dt>
-                <dd>−{formatPrice(order.discountPence)}</dd>
+                <dd>−{formatPrice(order.discountPence - (order.groupDiscountPence ?? 0))}</dd>
               </div>
             )}
             <div className="flex justify-between">
@@ -298,6 +323,12 @@ export function OrderDetail() {
               <dt>Total</dt>
               <dd>{formatPrice(order.totalPence)}</dd>
             </div>
+            {order.taxPence > 0 && (
+              <div className="flex justify-between text-xs text-mute">
+                <dt>Includes VAT at {Number(order.taxRate)}%</dt>
+                <dd>{formatPrice(order.taxPence)}</dd>
+              </div>
+            )}
           </dl>
         </Card>
 
@@ -309,6 +340,12 @@ export function OrderDetail() {
             {order.shipLine1 ? <p className="whitespace-pre-line text-sm leading-relaxed">{address}</p> : <p className="text-sm text-mute">No address (not paid).</p>}
             {order.shipPhone && <p className="mt-3 text-sm text-mute">{order.shipPhone}</p>}
           </Card>
+
+          {billing && billing !== address && (
+            <Card title="Billing address">
+              <p className="whitespace-pre-line text-sm leading-relaxed">{billing}</p>
+            </Card>
+          )}
 
           <Card title="Customer">
             <p className="text-sm font-bold">{order.user?.name ?? order.shipFullName ?? '—'}</p>

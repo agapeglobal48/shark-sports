@@ -9,6 +9,7 @@ import { audit } from '../utils/audit.js'
 import { toInt } from '../utils/query.js'
 import { restockOrder } from '../services/stock.js'
 import { orderShipped } from '../services/notify.js'
+import { invoicePdf, packingSlipPdf } from '../services/pdf.js'
 
 // Mounted at /api/admin/orders
 const router = Router()
@@ -88,6 +89,19 @@ const detailInclude = {
 const refundedSoFar = (order) => order.refunds.filter((r) => r.status === 'SUCCEEDED').reduce((n, r) => n + r.amountPence, 0)
 
 // GET /api/admin/orders/:id — everything about one order
+// GET /api/admin/orders/:id/invoice.pdf and /packing-slip.pdf
+const pdfInclude = { items: true, refunds: true, org: { select: { name: true, paymentTerms: true } } }
+router.get('/:id/invoice.pdf', async (req, res) => {
+  const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: pdfInclude })
+  if (!order) throw new AppError(404, 'Order not found')
+  await invoicePdf(res, order, { inline: true })
+})
+router.get('/:id/packing-slip.pdf', async (req, res) => {
+  const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: pdfInclude })
+  if (!order) throw new AppError(404, 'Order not found')
+  await packingSlipPdf(res, order)
+})
+
 router.get('/:id', async (req, res) => {
   const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: detailInclude })
   if (!order) throw new AppError(404, 'Order not found')
@@ -95,7 +109,7 @@ router.get('/:id', async (req, res) => {
 })
 
 const manage = requirePermission('orders.manage')
-const wasPaid = (o) => Boolean(o.paidAt) || o.channel === 'B2B'
+const wasPaid = (o) => Boolean(o.paidAt) || o.paymentProvider === 'manual'
 
 // PATCH /api/admin/orders/:id  { status, restock? }
 // restock: true puts the items back in stock when cancelling an order.
@@ -251,7 +265,7 @@ router.post(
 router.post('/:id/mark-paid', manage, body('reference').trim().isLength({ min: 2, max: 100 }).withMessage('Enter the payment reference (e.g. the bank transfer reference)'), validate, async (req, res) => {
   const order = await prisma.order.findUnique({ where: { id: req.params.id } })
   if (!order) throw new AppError(404, 'Order not found')
-  if (order.channel !== 'B2B') throw new AppError(400, 'Card orders are confirmed by Stripe and cannot be marked paid by hand')
+  if (order.paymentProvider !== 'manual') throw new AppError(400, 'Card orders are confirmed by Stripe and cannot be marked paid by hand')
   if (order.paymentStatus === 'PAID') throw new AppError(409, 'This order is already paid')
   const updated = await prisma.order.update({ where: { id: order.id }, data: { paymentStatus: 'PAID', paidAt: new Date(), paymentProvider: 'manual', paymentRef: req.body.reference } })
   await audit(req, { action: 'order.mark-paid', entityType: 'Order', entityId: order.id, summary: `Order ${order.orderNumber}: payment recorded by hand (${req.body.reference})`, before: { paymentStatus: order.paymentStatus }, after: { paymentStatus: 'PAID', reference: req.body.reference } })

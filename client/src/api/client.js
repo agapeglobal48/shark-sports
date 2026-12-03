@@ -132,7 +132,12 @@ export const api = {
 
   // Auth
   me: () => get('/auth/me').then((d) => d.user),
-  login: (body) => post('/auth/login', body).then((d) => d.user),
+  // Returns { user } or, with two-step login on, { mfaRequired, mfaTicket }.
+  login: (body) => post('/auth/login', body),
+  loginMfa: (ticket, code) => post('/auth/mfa', { ticket, code }),
+  mfaSetup: () => post('/auth/mfa/setup'),
+  mfaEnable: (code) => post('/auth/mfa/enable', { code }),
+  mfaDisable: (password, code) => post('/auth/mfa/disable', { password, code }),
   register: (body) => post('/auth/register', body).then((d) => d.user),
   logout: () => post('/auth/logout'),
   forgotPassword: (email) => post('/auth/forgot-password', { email }),

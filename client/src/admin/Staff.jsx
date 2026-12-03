@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Copy, Mail, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
-import { adminApi } from '../api/client.js'
+import { Copy, Mail, Pencil, Plus, ShieldCheck, Trash2, UserPlus } from 'lucide-react'
+import { adminApi, call } from '../api/client.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import { cx } from '../lib/format.js'
 import { Button, Card, Field, Input, PageHeader, Spinner, StatusPill, Textarea, useConfirm, useToast } from './ui.jsx'
@@ -156,6 +156,11 @@ function StaffList({ staff, roles, reload }) {
     run(() => adminApi.updateStaff(s.id, { isActive: !s.isActive }), s.isActive ? 'Suspended' : 'Reactivated')
   }
 
+  async function resetMfa(s) {
+    if (!(await confirm({ title: `Reset two-step login for ${s.name}?`, message: 'Use this if they lost their phone. They are signed out, log in with just their password, and can set it up again.' }))) return
+    run(() => call.post(`/admin/staff/${s.id}/reset-mfa`), 'Two-step login reset')
+  }
+
   async function resend(s) {
     try {
       const res = await adminApi.resendInvite(s.id)
@@ -187,7 +192,15 @@ function StaffList({ staff, roles, reload }) {
                   </span>
                 ))}
               </span>
+              <span className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold', s.mfaEnabledAt ? 'bg-emerald-500/15 text-emerald-300' : 'bg-bone/10 text-mute')} title={s.mfaEnabledAt ? 'Uses an authenticator app to log in' : 'Password only'}>
+                <ShieldCheck size={12} /> {s.mfaEnabledAt ? '2-step on' : '2-step off'}
+              </span>
               <StatusPill active={s.isActive} labels={['Active', 'Suspended']} />
+              {s.mfaEnabledAt && s.id !== user.id && (
+                <Button size="sm" variant="ghost" onClick={() => resetMfa(s)}>
+                  Reset 2-step
+                </Button>
+              )}
               <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditing({ id: s.id, roleIds: s.staffRoles.map((r) => r.id) })} aria-label={`Change roles for ${s.name}`} />
               {!s.lastLoginAt && <Button size="sm" variant="ghost" icon={Mail} onClick={() => resend(s)} aria-label={`Send ${s.name} a new invitation`} />}
               {s.id !== user.id && (

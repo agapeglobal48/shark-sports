@@ -11,6 +11,17 @@ const BAR = '#0a9fb0'
 const BAR_HOVER = '#22e4f6'
 
 const day = (d) => d.toISOString().slice(0, 10)
+const FORMATS = [
+  ['xlsx', 'Excel'],
+  ['csv', 'CSV'],
+  ['pdf', 'PDF'],
+]
+const EXPORTS = [
+  ['sales', 'Sales by day (this period)'],
+  ['orders', 'Orders (this period)'],
+  ['inventory', 'Stock levels'],
+  ['customers', 'Customers'],
+]
 const PRESETS = [
   ['7', 'Last 7 days'],
   ['30', 'Last 30 days'],
@@ -28,7 +39,8 @@ export default function Reports() {
     setRange({ preset: days, from: day(new Date(to.getTime() - (Number(days) - 1) * 86400000)), to: day(to) })
   }
 
-  const exportUrl = (type) => `/api/admin/reports/export?type=${type}${type === 'orders' ? `&from=${range.from}&to=${range.to}` : ''}`
+  const [format, setFormat] = useState('xlsx')
+  const exportUrl = (type) => `/api/admin/reports/export?type=${type}&format=${format}${['orders', 'sales'].includes(type) ? `&from=${range.from}&to=${range.to}` : ''}`
 
   return (
     <>
@@ -84,17 +96,20 @@ export default function Reports() {
             </Card>
           </div>
 
-          <Card title="Export" description="CSV files open in Excel or Google Sheets. Exports are recorded in the audit log.">
+          <Card title="Export" description="Excel and CSV open in any spreadsheet app; PDF is ready to print or send. Exports are recorded in the audit log.">
+            <div className="mb-4 flex flex-wrap gap-2" role="radiogroup" aria-label="File format">
+              {FORMATS.map(([v, label]) => (
+                <button key={v} type="button" role="radio" aria-checked={format === v} onClick={() => setFormat(v)} className={cx('rounded-full border px-4 py-1.5 text-sm font-bold', format === v ? 'border-blaze bg-blaze text-ink' : 'border-line hover:border-bone/50')}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-2">
-              <a href={exportUrl('orders')} download>
-                <Button icon={Download}>Orders in this period</Button>
-              </a>
-              <a href={exportUrl('inventory')} download>
-                <Button icon={Download}>Stock levels</Button>
-              </a>
-              <a href={exportUrl('customers')} download>
-                <Button icon={Download}>Customers</Button>
-              </a>
+              {EXPORTS.map(([type, label]) => (
+                <a key={type} href={exportUrl(type)} download>
+                  <Button icon={Download}>{label}</Button>
+                </a>
+              ))}
             </div>
           </Card>
         </div>

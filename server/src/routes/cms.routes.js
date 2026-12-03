@@ -10,6 +10,7 @@ import { uniqueSlug } from '../utils/slug.js'
 import { pick } from '../utils/query.js'
 import { liveBannerWhere } from '../utils/visibility.js'
 import { uploadSiteVideo } from '../middleware/upload.js'
+import { checkUploads } from '../services/fileCheck.js'
 import { isCloudinaryConfigured, uploadBuffer } from '../config/cloudinary.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -112,7 +113,7 @@ adminCms.get('/home-video', async (req, res) => {
 })
 
 // POST /api/admin/content/home-video  (multipart, field "file") — replaces the homepage video
-adminCms.post('/home-video', uploadSiteVideo, async (req, res) => {
+adminCms.post('/home-video', uploadSiteVideo, checkUploads, async (req, res) => {
   if (!req.file) throw new AppError(400, 'Please choose a video file')
   let videoUrl
   let imageUrl = null

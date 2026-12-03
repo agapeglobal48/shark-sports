@@ -12,7 +12,10 @@ export function signToken(user) {
 }
 
 export function verifyToken(token) {
-  return jwt.verify(token, process.env.JWT_SECRET)
+  const payload = jwt.verify(token, process.env.JWT_SECRET)
+  // Other signed tickets (e.g. the two-step login ticket) are never a login session.
+  if (payload.purpose) throw new Error('Not a session token')
+  return payload
 }
 
 // Vercel forwards /api to Railway, so the browser sees one site and the cookie is
@@ -42,6 +45,6 @@ export function clearAuthCookie(res) {
 // Never send passwordHash to the client.
 export function publicUser(user) {
   // eslint-disable-next-line no-unused-vars
-  const { passwordHash, tokenVersion, staffRoles, ...rest } = user
-  return rest
+  const { passwordHash, tokenVersion, staffRoles, mfaSecret, mfaRecoveryCodes, ...rest } = user
+  return { ...rest, mfaEnabled: Boolean(user.mfaEnabledAt) }
 }

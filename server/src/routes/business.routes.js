@@ -13,6 +13,7 @@ import { emailEnabled, sendEmail } from '../services/mailer.js'
 import { orgApplicationUpdated } from '../services/notify.js'
 import { acceptQuote, expireQuotes, quoteView } from '../services/quotes.js'
 import { publicOrder } from './checkout.routes.js'
+import { invoicePdf, quotePdf } from '../services/pdf.js'
 
 // Mounted at /api/business — the club/organisation portal.
 const router = Router()
@@ -60,7 +61,7 @@ const ORG_FIELDS = ['name', 'type', 'website', 'regNumber', 'address', 'phone', 
 
 // GET /api/business/me — the user's club account, if any
 router.get('/me', async (req, res) => {
-  const member = await prisma.orgMember.findUnique({ where: { userId: req.user.id }, include: { org: true } })
+  const member = await prisma.orgMember.findUnique({ where: { userId: req.user.id }, include: { org: { include: { priceGroup: { select: { name: true, discountPercent: true } } } } } })
   res.json({ membership: member ? { role: member.role, org: member.org } : null })
 })
 
@@ -342,6 +343,20 @@ router.get('/quotes/:id', inOrg(), async (req, res) => {
   const q = await prisma.quote.findFirst({ where: { id: req.params.id, orgId: req.org.id, status: VISIBLE }, include: { order: { select: { orderNumber: true } } } })
   if (!q) throw new AppError(404, 'Quote not found')
   res.json({ quote: quoteView(q) })
+})
+
+// GET /api/business/quotes/:id/pdf
+router.get('/quotes/:id/pdf', inOrg(), async (req, res) => {
+  const q = await prisma.quote.findFirst({ where: { id: req.params.id, orgId: req.org.id, status: VISIBLE } })
+  if (!q) throw new AppError(404, 'Quote not found')
+  await quotePdf(res, q, { org: req.org })
+})
+
+// GET /api/business/orders/:orderNumber/invoice.pdf
+router.get('/orders/:orderNumber/invoice.pdf', inOrg(), async (req, res) => {
+  const order = await prisma.order.findFirst({ where: { orderNumber: req.params.orderNumber, orgId: req.org.id, status: { not: 'PENDING' } }, include: { items: true, refunds: true, org: { select: { name: true, paymentTerms: true } } } })
+  if (!order) throw new AppError(404, 'Order not found')
+  await invoicePdf(res, order)
 })
 
 // POST /api/business/quotes/:id/respond { action: accept|reject|revise, note }

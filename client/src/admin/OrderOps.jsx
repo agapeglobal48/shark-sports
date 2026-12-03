@@ -15,7 +15,7 @@ export default function OrderOps({ order, onChange }) {
     <div className="mt-6 grid gap-6 lg:grid-cols-2">
       <Shipments order={order} onChange={onChange} />
       <div className="space-y-6">
-        {order.channel === 'B2B' && order.paymentStatus === 'UNPAID' && <MarkPaid order={order} onChange={onChange} />}
+        {order.paymentProvider === 'manual' && order.paymentStatus === 'UNPAID' && <MarkPaid order={order} onChange={onChange} />}
         {(paid || order.refunds.length > 0) && <Refunds order={order} onChange={onChange} />}
         {order.returns.length > 0 && (
           <Card title="Returns">
@@ -58,7 +58,7 @@ function Shipments({ order, onChange }) {
   for (const s of order.shipments) for (const i of s.items) sent.set(i.orderItemId, (sent.get(i.orderItemId) ?? 0) + i.quantity)
   const remaining = order.items.map((i) => ({ ...i, left: i.quantity - (sent.get(i.id) ?? 0) })).filter((i) => i.left > 0)
   const [qty, setQty] = useState({})
-  const canShip = remaining.length > 0 && order.status !== 'CANCELLED' && (order.paidAt || order.channel === 'B2B')
+  const canShip = remaining.length > 0 && order.status !== 'CANCELLED' && (order.paidAt || order.paymentProvider === 'manual')
 
   async function ship(e) {
     e.preventDefault()

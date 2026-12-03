@@ -1,14 +1,56 @@
 // Customer emails for order, delivery, return, enquiry, quote and kit events.
 // Sending never throws (see mailer.js), so an email problem can't undo the action.
-import { sendEmail } from './mailer.js'
+import { sendEmail as rawSend } from './mailer.js'
 import { appUrl } from './authTokens.js'
+import { prisma } from '../config/db.js'
+
+// Emails staff can edit in Admin → Settings → Emails. Each can be switched off, and its subject,
+// heading and an opening paragraph replaced. {placeholders} are filled in from the event.
+export const EMAIL_TEMPLATES = {
+  order_confirmed: { label: 'Order confirmed', vars: ['orderNumber', 'name', 'total'] },
+  order_shipped: { label: 'Order dispatched', vars: ['orderNumber', 'carrier', 'trackingNumber'] },
+  return_updated: { label: 'Return update', vars: ['reference', 'status'] },
+  enquiry_received: { label: 'Contact form received', vars: ['reference', 'name', 'topic'] },
+  quote_issued: { label: 'Quote issued', vars: ['quoteNumber', 'total', 'validUntil'] },
+  kit_status: { label: 'Kit request update', vars: ['reference', 'status'] },
+  org_application: { label: 'Club account decision', vars: ['orgName', 'status'] },
+}
+
+let overrides = null
+let loadedAt = 0
+async function templateFor(key) {
+  if (!overrides || Date.now() - loadedAt > 30_000) {
+    try {
+      overrides = new Map((await prisma.emailTemplate.findMany()).map((t) => [t.key, t]))
+    } catch {
+      overrides = new Map()
+    }
+    loadedAt = Date.now()
+  }
+  return overrides.get(key)
+}
+export const clearTemplateCache = () => (overrides = null)
+
+const fill = (text, vars) => String(text).replace(/\{(\w+)\}/g, (m, k) => (vars[k] != null ? String(vars[k]) : m))
+
+/** Sends one of the editable emails, applying any staff override. */
+async function sendEmail(key, vars, msg) {
+  const t = await templateFor(key)
+  if (t && !t.enabled) return null
+  return rawSend({
+    ...msg,
+    subject: t?.subject ? fill(t.subject, vars) : msg.subject,
+    heading: t?.heading ? fill(t.heading, vars) : msg.heading,
+    paragraphs: [...(t?.intro ? [fill(t.intro, vars)] : []), ...msg.paragraphs],
+  })
+}
 
 const money = (p) => `£${(p / 100).toFixed(2)}`
 const first = (name) => (name ? String(name).split(' ')[0] : 'there')
 
 export function orderConfirmed(order) {
   if (!order.email) return
-  return sendEmail({
+  return sendEmail('order_confirmed', { orderNumber: order.orderNumber, name: first(order.shipFullName), total: money(order.totalPence) }, {
     to: order.email,
     subject: `Order ${order.orderNumber} confirmed – Mako Sports`,
     heading: `Thanks${order.shipFullName ? `, ${first(order.shipFullName)}` : ''} – we've got your order`,
@@ -22,7 +64,7 @@ export function orderConfirmed(order) {
 
 export function orderShipped(order, shipment) {
   if (!order.email) return
-  return sendEmail({
+  return sendEmail('order_shipped', { orderNumber: order.orderNumber, carrier: shipment.carrier, trackingNumber: shipment.trackingNumber ?? '' }, {
     to: order.email,
     subject: `Your order ${order.orderNumber} is on its way`,
     heading: 'Your order is on its way',
@@ -45,7 +87,7 @@ const RETURN_TEXT = {
 
 export function returnUpdated(ret, email) {
   if (!email) return
-  return sendEmail({
+  return sendEmail('return_updated', { reference: ret.reference, status: ret.status.toLowerCase() }, {
     to: email,
     subject: `Return ${ret.reference}: ${ret.status.toLowerCase()}`,
     heading: `Return ${ret.reference}`,
@@ -55,7 +97,7 @@ export function returnUpdated(ret, email) {
 }
 
 export function enquiryReceived(enquiry) {
-  return sendEmail({
+  return sendEmail('enquiry_received', { reference: enquiry.reference, name: first(enquiry.name), topic: enquiry.topic }, {
     to: enquiry.email,
     subject: `We've got your message (${enquiry.reference})`,
     heading: `Thanks, ${first(enquiry.name)}`,
@@ -65,7 +107,8 @@ export function enquiryReceived(enquiry) {
 
 export function quoteIssued(quote, email) {
   if (!email) return
-  return sendEmail({
+  const validUntil = quote.expiresAt ? new Date(quote.expiresAt).toLocaleDateString('en-GB') : ''
+  return sendEmail('quote_issued', { quoteNumber: quote.number, total: money(quote.totalPence), validUntil }, {
     to: email,
     subject: `Quote ${quote.number} from Mako Sports`,
     heading: `Your quote ${quote.number}`,
@@ -86,7 +129,7 @@ const KIT_TEXT = {
 
 export function kitStatusChanged(design, email, message) {
   if (!email || !KIT_TEXT[design.status]) return
-  return sendEmail({
+  return sendEmail('kit_status', { reference: design.reference, status: design.status.toLowerCase().replace(/_/g, ' ') }, {
     to: email,
     subject: `Kit request ${design.reference}: update`,
     heading: `Your kit request ${design.reference}`,
@@ -102,7 +145,7 @@ export function orgApplicationUpdated(org) {
     REJECTED: "We're sorry, but we can't approve your club account at the moment.",
     SUSPENDED: 'Your club account has been suspended. Please contact us.',
   }[org.status]
-  return sendEmail({
+  return sendEmail('org_application', { orgName: org.name, status: org.status.toLowerCase() }, {
     to: org.contactEmail,
     subject: `Your Mako Sports club account: ${org.status.toLowerCase()}`,
     heading: org.name,

@@ -78,6 +78,54 @@ function SubmitButton({ busy, children }) {
   )
 }
 
+/** Second login step: the 6-digit code from an authenticator app, or a recovery code. */
+export function MfaStep({ ticket, onDone, onCancel }) {
+  const { loginMfa } = useAuth()
+  const [code, setCode] = useState('')
+  const [useRecovery, setUseRecovery] = useState(false)
+  const [state, setState] = useState({ busy: false, error: '' })
+
+  async function submit(e) {
+    e.preventDefault()
+    setState({ busy: true, error: '' })
+    try {
+      const d = await loginMfa(ticket, code)
+      onDone(d)
+    } catch (err) {
+      setState({ busy: false, error: err.errors?.code || err.message })
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-10 space-y-5" noValidate>
+      <p className="text-sm text-mute">
+        {useRecovery ? 'Enter one of the recovery codes you saved when you set up two-step login. Each code works once.' : 'Open your authenticator app and enter the 6-digit code for Mako Sports.'}
+      </p>
+      <Field
+        label={useRecovery ? 'Recovery code' : 'Code'}
+        inputMode={useRecovery ? 'text' : 'numeric'}
+        autoComplete="one-time-code"
+        autoFocus
+        value={code}
+        onChange={(e) => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
+        placeholder={useRecovery ? 'XXXX-XXXX' : '123456'}
+      />
+      {state.error && <Alert>{state.error}</Alert>}
+      <SubmitButton busy={state.busy}>Verify</SubmitButton>
+      <div className="flex justify-between text-sm">
+        <button type="button" className="text-mute hover:text-bone" onClick={() => (setUseRecovery((r) => !r), setCode(''))}>
+          {useRecovery ? 'Use the app code instead' : 'Lost your phone? Use a recovery code'}
+        </button>
+        {onCancel && (
+          <button type="button" className="text-mute hover:text-bone" onClick={onCancel}>
+            Start again
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
 function AuthPage({ mode }) {
   const isLogin = mode === 'login'
   const { user, ready, login, register } = useAuth()
@@ -90,10 +138,19 @@ function AuthPage({ mode }) {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [showPw, setShowPw] = useState(false)
+  const [mfaTicket, setMfaTicket] = useState(null)
 
   useSeo({ title: isLogin ? 'Log in' : 'Create account', noindex: true })
 
   if (ready && user) return <Navigate to={redirectTo} replace />
+
+  if (mfaTicket) {
+    return (
+      <AuthShell headline={['One more', <span key="s" className="text-blaze">step.</span>]} eyebrow="Two-step login" title="Enter your code">
+        <MfaStep ticket={mfaTicket} onDone={() => navigate(redirectTo, { replace: true })} onCancel={() => setMfaTicket(null)} />
+      </AuthShell>
+    )
+  }
 
   const set = (k) => (e) => {
     setForm((f) => ({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
@@ -107,8 +164,10 @@ function AuthPage({ mode }) {
     setMessage('')
     setErrors({})
     try {
-      if (isLogin) await login(form.email, form.password)
-      else await register(form)
+      if (isLogin) {
+        const d = await login(form.email, form.password)
+        if (d.mfaRequired) return setMfaTicket(d.mfaTicket)
+      } else await register(form)
       navigate(redirectTo, { replace: true })
     } catch (err) {
       setErrors(err.errors || {})
@@ -236,12 +295,23 @@ export function ResetPassword() {
   const [password, setPassword] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [state, setState] = useState({ busy: false, error: '' })
+  const [mfaTicket, setMfaTicket] = useState(null)
+  const done = () => navigate(isInvite ? '/admin' : '/account', { replace: true, state: { notice: 'Your password has been changed.' } })
+
+  if (mfaTicket) {
+    return (
+      <AuthShell headline={['Password', <span key="s" className="text-blaze">changed.</span>]} eyebrow="Two-step login" title="Enter your code" intro="Your password has been changed. Enter your code to sign in.">
+        <MfaStep ticket={mfaTicket} onDone={done} />
+      </AuthShell>
+    )
+  }
 
   async function submit(e) {
     e.preventDefault()
     setState({ busy: true, error: '' })
     try {
-      await api.resetPassword(token, password)
+      const d = await api.resetPassword(token, password)
+      if (d.mfaRequired) return setMfaTicket(d.mfaTicket)
       await refresh()
       navigate(isInvite ? '/admin' : '/account', { replace: true, state: { notice: 'Your password has been changed.' } })
     } catch (err) {

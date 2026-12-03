@@ -9,6 +9,8 @@ import { withReference } from '../utils/refs.js'
 import { artworkView, inspectArtwork, storeArtwork, uploadArtwork } from '../services/artwork.js'
 import { kitStatusChanged } from '../services/notify.js'
 import { acceptQuote, expireQuotes, quoteView } from '../services/quotes.js'
+import { quotePdf } from '../services/pdf.js'
+import { checkFile } from '../services/fileCheck.js'
 
 // Mounted at /api/kit
 const router = Router()
@@ -157,6 +159,7 @@ router.post('/designs/:id/artwork', rateLimit({ windowMs: 60 * 60 * 1000, limit:
   await new Promise((resolve, reject) => uploadArtwork(req, res, (err) => (err ? reject(err.name === 'MulterError' && err.code === 'LIMIT_FILE_SIZE' ? new AppError(400, 'Files must be under 10 MB') : err) : resolve())))
   if (!req.file) throw new AppError(400, 'Choose a file to upload')
   const dims = inspectArtwork(req.file)
+  await checkFile(req.file, { skipTypeCheck: true }) // virus scan (type already checked above)
   const stored = await storeArtwork(req.file)
   const kind = ['club-logo', 'sponsor', 'other'].includes(req.body?.kind) ? req.body.kind : 'club-logo'
   const a = await prisma.kitArtwork.create({
@@ -254,6 +257,13 @@ router.post('/designs/:id/withdraw', async (req, res) => {
     prisma.quote.updateMany({ where: { kitDesignId: d.id, status: 'ISSUED' }, data: { status: 'WITHDRAWN' } }),
   ])
   res.json({ status: 'WITHDRAWN' })
+})
+
+// GET /api/kit/quotes/:id/pdf — a quote for the customer's own kit request
+router.get('/quotes/:id/pdf', async (req, res) => {
+  const q = await prisma.quote.findFirst({ where: { id: req.params.id, userId: req.user.id, orgId: null, status: { not: 'DRAFT' } } })
+  if (!q) throw new AppError(404, 'Quote not found')
+  await quotePdf(res, q, { customerName: req.user.name })
 })
 
 // POST /api/kit/quotes/:id/respond { action: accept|reject|revise, note } — quotes for an individual's kit

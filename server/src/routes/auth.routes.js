@@ -44,6 +44,10 @@ router.post(
 )
 
 router.post('/login', authLimiter, emailRule(), body('password').isString().notEmpty().withMessage('Enter your password'), validate, auth.login)
+router.post('/mfa', authLimiter, body('ticket').isString().notEmpty(), body('code').isString().trim().isLength({ min: 6, max: 12 }).withMessage('Enter the 6-digit code'), validate, auth.loginMfa)
+router.post('/mfa/setup', requireAuth, auth.mfaSetup)
+router.post('/mfa/enable', authLimiter, requireAuth, body('code').isString().trim().notEmpty().withMessage('Enter the 6-digit code'), validate, auth.mfaEnable)
+router.post('/mfa/disable', authLimiter, requireAuth, body('password').isString().notEmpty().withMessage('Enter your password'), body('code').isString().trim().notEmpty().withMessage('Enter a code'), validate, auth.mfaDisable)
 router.post('/logout', auth.logout)
 // Guests get { user: null } (not a 401) so the storefront can check login state quietly.
 router.get('/me', optionalAuth, auth.me)

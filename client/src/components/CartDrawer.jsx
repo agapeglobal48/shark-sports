@@ -188,10 +188,16 @@ export default function CartDrawer() {
 
                   {quote && (
                     <dl className="space-y-1 text-sm">
-                      {quote.discountPence > 0 && (
+                      {quote.groupDiscountPence > 0 && (
                         <div className="flex justify-between text-blaze">
-                          <dt>Discount ({quote.promotion.code})</dt>
-                          <dd>−{formatPrice(quote.discountPence)}</dd>
+                          <dt>{quote.priceGroup ? `${quote.priceGroup.orgName} pricing (${quote.priceGroup.discountPercent}% off)` : 'Club pricing'}</dt>
+                          <dd>−{formatPrice(quote.groupDiscountPence)}</dd>
+                        </div>
+                      )}
+                      {quote.discountPence - (quote.groupDiscountPence ?? 0) > 0 && (
+                        <div className="flex justify-between text-blaze">
+                          <dt>Discount{quote.promotion?.code ? ` (${quote.promotion.code})` : ''}</dt>
+                          <dd>−{formatPrice(quote.discountPence - (quote.groupDiscountPence ?? 0))}</dd>
                         </div>
                       )}
                       <div className="flex justify-between text-mute">
@@ -202,6 +208,12 @@ export default function CartDrawer() {
                         <dt>Total</dt>
                         <dd>{formatPrice(quote.totalPence)}</dd>
                       </div>
+                      {quote.vat?.registered && quote.vat.includedPence > 0 && (
+                        <div className="flex justify-between text-xs text-mute">
+                          <dt>Includes VAT</dt>
+                          <dd>{formatPrice(quote.vat.includedPence)}</dd>
+                        </div>
+                      )}
                     </dl>
                   )}
 

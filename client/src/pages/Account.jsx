@@ -11,6 +11,7 @@ import { Reveal, SplitLines } from '../components/motion.jsx'
 import ImagePlaceholder from '../components/ImagePlaceholder.jsx'
 import { AddressBook, ReturnsList, Wishlist } from '../components/AccountSections.jsx'
 import { ORDER_STATUS, dateFmt } from '../lib/orderStatus.js'
+import TwoStepSetup from '../components/TwoStepSetup.jsx'
 
 export default function Account() {
   const { user, ready, isAdmin, logout } = useAuth()
@@ -61,6 +62,11 @@ export default function Account() {
           </Reveal>
         )}
       </div>
+
+      <Reveal className="mt-4 rounded-2xl border border-line bg-coal p-8">
+        <p className="mb-4 text-xs font-bold uppercase tracking-widest text-mute">Login security</p>
+        <TwoStepSetup />
+      </Reveal>
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Link to="/account/kit" className="group flex items-start gap-4 rounded-2xl border border-line bg-coal p-6 transition-colors hover:border-blaze">

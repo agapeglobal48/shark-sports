@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js'
 import { SHIPPING } from '../config/shop.js'
 import { priceBag } from './orders.js'
+import { getSetting, vatIncluded } from './settings.js'
 
 const LIVE_PAYMENT = ['PAID', 'PARTIALLY_REFUNDED', 'REFUNDED']
 
@@ -43,16 +44,36 @@ export async function checkPromotion(code, { subtotalPence, userId, email }) {
 }
 
 /**
+ * The organisation (and its trade price group) a logged-in shopper buys for, if it's approved.
+ * Returns { org, priceGroup } or null.
+ */
+export async function buyerOrg(user) {
+  if (!user?.id) return null
+  const member = await prisma.orgMember.findUnique({
+    where: { userId: user.id },
+    select: { org: { select: { id: true, name: true, status: true, priceGroup: { select: { id: true, name: true, discountPercent: true } } } } },
+  })
+  if (!member || member.org.status !== 'APPROVED') return null
+  return { org: member.org, priceGroup: member.org.priceGroup }
+}
+
+/**
  * The server's own calculation of a bag: never trusts prices from the browser.
  * Returns lines, totals, the delivery options and the code's outcome.
  */
 export async function quoteBag(items, { shippingMethodId, promoCode, user } = {}) {
-  const lines = await priceBag(items)
+  const [lines, buyer, tax] = await Promise.all([priceBag(items), buyerOrg(user), getSetting('tax')])
   const subtotalPence = lines.reduce((n, l) => n + l.unitPricePence * l.quantity, 0)
 
+  // Trade price group first, then any discount code on what's left.
+  const groupPercent = buyer?.priceGroup ? Number(buyer.priceGroup.discountPercent) : 0
+  const groupDiscountPence = groupPercent > 0 ? Math.floor((subtotalPence * groupPercent) / 100) : 0
+  const afterGroup = subtotalPence - groupDiscountPence
+
   let promo = null
-  if (promoCode) promo = await checkPromotion(promoCode, { subtotalPence, userId: user?.id, email: user?.email })
-  const discountPence = promo && !promo.error ? promo.discountPence : 0
+  if (promoCode) promo = await checkPromotion(promoCode, { subtotalPence: afterGroup, userId: user?.id, email: user?.email })
+  const promoDiscountPence = promo && !promo.error ? promo.discountPence : 0
+  const discountPence = groupDiscountPence + promoDiscountPence
   const freeShipping = Boolean(promo && !promo.error && promo.freeShipping)
   const afterDiscount = subtotalPence - discountPence
 
@@ -66,15 +87,26 @@ export async function quoteBag(items, { shippingMethodId, promoCode, user } = {}
     freeOverPence: m.freeOverPence,
   }))
   const method = methods.find((m) => m.id === shippingMethodId) ?? methods[0]
+  const totalPence = afterDiscount + method.pricePence
+  const vatRate = tax.vatRegistered ? Number(tax.vatRate) || 0 : 0
 
   return {
     lines,
     subtotalPence,
     discountPence,
+    groupDiscountPence,
+    priceGroup: buyer?.priceGroup && groupPercent > 0 ? { name: buyer.priceGroup.name, discountPercent: groupPercent, orgName: buyer.org.name } : null,
+    orgId: buyer?.org.id ?? null,
     shippingPence: method.pricePence,
-    totalPence: afterDiscount + method.pricePence,
+    totalPence,
+    // Prices include VAT; this is the VAT part of the total.
+    vat: { registered: Boolean(tax.vatRegistered), ratePercent: vatRate, includedPence: vatIncluded(totalPence, vatRate) },
     shippingMethod: method,
     shippingMethods: methods,
-    promotion: promo ? (promo.error ? { code: String(promoCode).trim().toUpperCase(), error: promo.error } : { code: promo.promotion.code, id: promo.promotion.id, description: promo.promotion.description, discountPence, freeShipping }) : null,
+    promotion: promo
+      ? promo.error
+        ? { code: String(promoCode).trim().toUpperCase(), error: promo.error }
+        : { code: promo.promotion.code, id: promo.promotion.id, description: promo.promotion.description, discountPence: promoDiscountPence, freeShipping }
+      : null,
   }
 }

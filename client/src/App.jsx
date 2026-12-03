@@ -50,6 +50,8 @@ const AdminMessages = named(ops, 'Messages')
 const AdminDiscounts = named(ops, 'Discounts')
 const AdminDelivery = named(ops, 'Delivery')
 const AdminReports = lazy(() => import('./admin/Reports.jsx'))
+const AdminSettings = lazy(() => import('./admin/Settings.jsx'))
+const AdminPriceGroups = named(b2b, 'PriceGroups')
 const AdminClubs = named(b2b, 'Organisations')
 const AdminBulk = named(b2b, 'BulkRequests')
 const AdminQuotes = named(b2b, 'Quotes')
@@ -134,6 +136,8 @@ export default function App() {
         <Route path="discounts" element={<AdminDiscounts />} />
         <Route path="delivery" element={<AdminDelivery />} />
         <Route path="reports" element={<AdminReports />} />
+        <Route path="settings" element={<AdminSettings />} />
+        <Route path="price-groups" element={<AdminPriceGroups />} />
         <Route path="clubs" element={<AdminClubs />} />
         <Route path="bulk-requests" element={<AdminBulk />} />
         <Route path="quotes" element={<AdminQuotes />} />

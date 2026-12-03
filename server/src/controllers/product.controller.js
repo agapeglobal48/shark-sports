@@ -28,7 +28,7 @@ const listInclude = {
       id: true,
       name: true,
       hexCode: true,
-      variants: { orderBy: { sortOrder: 'asc' }, select: { size: true, stock: true } },
+      variants: { orderBy: { sortOrder: 'asc' }, select: { size: true, stock: true, reserved: true } },
       media: {
         where: { type: 'IMAGE' },
         orderBy: { sortOrder: 'asc' },
@@ -60,6 +60,7 @@ export const detailInclude = {
 function toCard(p, admin) {
   const variants = p.colors.flatMap((c) => c.variants)
   const totalStock = variants.reduce((sum, v) => sum + v.stock, 0)
+  const canBuy = (v) => v.stock - (v.reserved ?? 0) > 0
   const images = p.colors.find((c) => c.media.length)?.media ?? []
   return {
     id: p.id,
@@ -77,7 +78,7 @@ function toCard(p, admin) {
     image: images[0] ?? null,
     hoverImage: images[1] ?? null,
     colors: p.colors.map((c) => ({ id: c.id, name: c.name, hexCode: c.hexCode, image: c.media[0]?.url ?? null })),
-    sizes: [...new Set(variants.filter((v) => v.stock > 0).map((v) => v.size))],
+    sizes: [...new Set(variants.filter(canBuy).map((v) => v.size))],
     inStock: totalStock > 0,
     ...(admin && { status: p.status, publishAt: p.publishAt, totalStock, createdAt: p.createdAt }),
   }
@@ -198,7 +199,16 @@ export async function getProduct(req, res) {
   })
   if (!product) throw new AppError(404, 'Product not found')
   // Shoppers only see published collections.
-  if (!admin) product.collections = product.collections.filter((c) => c.status === 'PUBLISHED')
+  if (!admin) {
+    product.collections = product.collections.filter((c) => c.status === 'PUBLISHED')
+    // Shoppers see what they can buy: stock held by unpaid checkouts is taken off.
+    for (const c of product.colors) {
+      for (const v of c.variants) {
+        v.stock = Math.max(0, v.stock - v.reserved)
+        delete v.reserved
+      }
+    }
+  }
   res.json({ product: withEffectivePrices(product) })
 }
 

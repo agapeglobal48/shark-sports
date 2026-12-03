@@ -5,6 +5,19 @@ import { AppError } from '../utils/AppError.js'
 import { setAuthCookie, clearAuthCookie, publicUser } from '../utils/token.js'
 import { appUrl, consumeAuthToken, createAuthToken } from '../services/authTokens.js'
 import { sendEmail } from '../services/mailer.js'
+import QRCode from 'qrcode'
+import { getSetting } from '../services/settings.js'
+import {
+  decryptSecret,
+  encryptSecret,
+  newRecoveryCodes,
+  newSecret,
+  otpauthUrl,
+  signMfaTicket,
+  useRecoveryCode,
+  verifyMfaTicket,
+  verifyTotp,
+} from '../services/mfa.js'
 
 const SALT_ROUNDS = 12
 // Compared against when the email doesn't exist, so login takes the same time
@@ -59,9 +72,64 @@ export async function login(req, res) {
   if (!user || !ok) throw new AppError(401, 'Incorrect email or password')
   if (!user.isActive) throw new AppError(403, 'This account is suspended. Please contact us.')
 
+  // Two-step login: the password was right, now ask for the authenticator code.
+  if (user.mfaEnabledAt && user.mfaSecret) return res.json({ mfaRequired: true, mfaTicket: signMfaTicket(user) })
+
   await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } })
   setAuthCookie(res, user)
   res.json({ user: publicUser(user) })
+}
+
+// POST /api/auth/mfa { ticket, code } — second step of login (code from the app, or a recovery code)
+export async function loginMfa(req, res) {
+  const t = verifyMfaTicket(req.body.ticket)
+  if (!t) throw new AppError(401, 'Your login timed out. Please enter your email and password again.')
+  const user = await prisma.user.findUnique({ where: { id: t.sub } })
+  if (!user || !user.isActive || user.tokenVersion !== t.tv || !user.mfaSecret || !user.mfaEnabledAt) throw new AppError(401, 'Please log in again')
+
+  const code = String(req.body.code ?? '').trim()
+  let recoveryLeft = null
+  if (!verifyTotp(decryptSecret(user.mfaSecret), code, user.id)) {
+    recoveryLeft = useRecoveryCode(user.mfaRecoveryCodes, code)
+    if (!recoveryLeft) throw new AppError(401, "That code didn't work. Check your app and try again.", { code: 'Incorrect code' })
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date(), ...(recoveryLeft && { mfaRecoveryCodes: recoveryLeft }) } })
+  setAuthCookie(res, user)
+  res.json({ user: publicUser(user), ...(recoveryLeft && { recoveryCodesLeft: recoveryLeft.length }) })
+}
+
+// POST /api/auth/mfa/setup — starts set-up: a new secret and QR code (not active until confirmed)
+export async function mfaSetup(req, res) {
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } })
+  if (user.mfaEnabledAt) throw new AppError(409, 'Two-step login is already on. Turn it off first to set up a new device.')
+  const secret = newSecret()
+  await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: encryptSecret(secret) } })
+  const url = otpauthUrl(secret, user.email)
+  res.json({ secret, otpauthUrl: url, qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 220 }) })
+}
+
+// POST /api/auth/mfa/enable { code } — confirms the app works and turns two-step login on
+export async function mfaEnable(req, res) {
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } })
+  if (user.mfaEnabledAt) throw new AppError(409, 'Two-step login is already on')
+  if (!user.mfaSecret) throw new AppError(400, 'Start set-up first')
+  if (!verifyTotp(decryptSecret(user.mfaSecret), req.body.code, user.id)) throw new AppError(400, "That code didn't work. Check the time on your phone and try again.", { code: 'Incorrect code' })
+  const { codes, hashes } = newRecoveryCodes()
+  await prisma.user.update({ where: { id: user.id }, data: { mfaEnabledAt: new Date(), mfaRecoveryCodes: hashes } })
+  res.json({ enabled: true, recoveryCodes: codes })
+}
+
+// POST /api/auth/mfa/disable { password, code } — needs the password and a current code
+export async function mfaDisable(req, res) {
+  const user = await prisma.user.findUnique({ where: { id: req.user.id } })
+  if (!user.mfaEnabledAt) return res.json({ enabled: false })
+  if (!(await bcrypt.compare(String(req.body.password ?? ''), user.passwordHash))) throw new AppError(400, 'Incorrect password', { password: 'Incorrect password' })
+  const code = String(req.body.code ?? '')
+  if (!verifyTotp(decryptSecret(user.mfaSecret), code, user.id) && !useRecoveryCode(user.mfaRecoveryCodes, code)) {
+    throw new AppError(400, "That code didn't work", { code: 'Incorrect code' })
+  }
+  await prisma.user.update({ where: { id: user.id }, data: { mfaEnabledAt: null, mfaSecret: null, mfaRecoveryCodes: [] } })
+  res.json({ enabled: false })
 }
 
 // POST /api/auth/logout
@@ -71,8 +139,11 @@ export function logout(req, res) {
 }
 
 // GET /api/auth/me — the logged-in user (with staff permissions), or null for guests
-export function me(req, res) {
-  res.json({ user: req.user ?? null })
+export async function me(req, res) {
+  const u = req.user
+  // Staff who must set up two-step login before using the admin (Admin → Settings → Security).
+  const mfaSetupRequired = Boolean(u && u.role === 'ADMIN' && u.permissions?.length && !u.mfaEnabled && (await getSetting('security')).requireStaffMfa)
+  res.json({ user: u ? { ...u, ...(mfaSetupRequired && { mfaSetupRequired }) } : null })
 }
 
 // Same reply whether or not the email has an account, so emails can't be discovered.
@@ -113,6 +184,8 @@ export async function resetPassword(req, res) {
     },
   })
   if (!user.isActive) throw new AppError(403, 'This account is suspended. Please contact us.')
+  // With two-step login on, an emailed link alone isn't enough to sign in: ask for the code.
+  if (user.mfaEnabledAt && user.mfaSecret) return res.json({ mfaRequired: true, mfaTicket: signMfaTicket(user), message: 'Your password has been changed.' })
   setAuthCookie(res, user)
   res.json({ user: publicUser(user), message: 'Your password has been changed.' })
 }

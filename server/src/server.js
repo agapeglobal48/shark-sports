@@ -15,6 +15,7 @@ import supportRoutes from './routes/support.routes.js'
 import businessRoutes from './routes/business.routes.js'
 import kitRoutes from './routes/kit.routes.js'
 import { notFound, errorHandler } from './middleware/error.js'
+import { startCheckoutSweeper } from './services/orders.js'
 
 const app = express()
 
@@ -64,4 +65,6 @@ app.listen(PORT, (err) => {
     process.exit(1)
   }
   console.log(`Server running on http://localhost:${PORT}`)
+  // Releases stock held by abandoned checkouts if a Stripe webhook is missed.
+  if (process.env.DISABLE_SWEEPER !== '1') startCheckoutSweeper()
 })

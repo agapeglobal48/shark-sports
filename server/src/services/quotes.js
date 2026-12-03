@@ -1,5 +1,7 @@
 import { prisma } from '../config/db.js'
 import { AppError } from '../utils/AppError.js'
+import { newOrderNumber } from './orders.js'
+import { getSetting, vatIncluded } from './settings.js'
 
 /** Totals are always worked out here from the lines, never taken from the browser. */
 export function quoteTotals(lines, shippingPence = 0, discountPence = 0) {
@@ -13,14 +15,22 @@ export async function expireQuotes(where = {}) {
   await prisma.quote.updateMany({ where: { ...where, status: 'ISSUED', expiresAt: { lt: new Date() } }, data: { status: 'EXPIRED' } })
 }
 
-const ORDER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const orderNumber = () => 'SS-' + Array.from({ length: 6 }, () => ORDER_ALPHABET[Math.floor(Math.random() * ORDER_ALPHABET.length)]).join('')
+/** Unpaid (invoiced) order value an organisation currently owes. */
+export async function outstandingPence(orgId, db = prisma) {
+  const agg = await db.order.aggregate({
+    where: { orgId, paymentProvider: 'manual', paymentStatus: 'UNPAID', status: { not: 'CANCELLED' } },
+    _sum: { totalPence: true },
+  })
+  return agg._sum.totalPence ?? 0
+}
 
 /**
  * Accepts an issued quote and creates its order (unpaid: the organisation pays by the agreed terms,
  * and staff record the payment). Runs in one transaction so a quote can't be accepted twice.
  */
 export async function acceptQuote(quoteId, { userId, note, delivery }) {
+  const tax = await getSetting('tax')
+  const numbers = await Promise.all([newOrderNumber(), newOrderNumber(), newOrderNumber(), newOrderNumber()])
   return prisma.$transaction(async (tx) => {
     const quote = await tx.quote.findUnique({ where: { id: quoteId }, include: { org: true, kitDesign: true } })
     if (!quote) throw new AppError(404, 'Quote not found')
@@ -29,6 +39,16 @@ export async function acceptQuote(quoteId, { userId, note, delivery }) {
       throw new AppError(409, 'This quote has expired. Please ask us for an updated quote.')
     }
     if (quote.status !== 'ISSUED') throw new AppError(409, `This quote is ${quote.status.toLowerCase().replace('_', ' ')} and can't be accepted`)
+    // Invoiced orders can't take an organisation over its agreed credit limit.
+    if (quote.org?.creditLimitPence != null) {
+      const owed = await outstandingPence(quote.orgId, tx)
+      if (owed + quote.totalPence > quote.org.creditLimitPence) {
+        throw new AppError(
+          409,
+          `Accepting this quote would take your account over its credit limit of £${(quote.org.creditLimitPence / 100).toFixed(2)} (£${(owed / 100).toFixed(2)} currently unpaid). Please settle open invoices or contact us.`,
+        )
+      }
+    }
     const { count } = await tx.quote.updateMany({ where: { id: quote.id, status: 'ISSUED' }, data: { status: 'CONVERTED', respondedAt: new Date(), respondedById: userId, responseNote: note ?? null } })
     if (count !== 1) throw new AppError(409, 'This quote has already been answered')
 
@@ -38,7 +58,7 @@ export async function acceptQuote(quoteId, { userId, note, delivery }) {
       try {
         order = await tx.order.create({
           data: {
-            orderNumber: orderNumber(),
+            orderNumber: numbers[attempt],
             channel: quote.orgId ? 'B2B' : 'B2C',
             orgId: quote.orgId,
             userId,
@@ -51,6 +71,8 @@ export async function acceptQuote(quoteId, { userId, note, delivery }) {
             shippingPence: quote.shippingPence,
             discountPence: quote.discountPence,
             totalPence: quote.totalPence,
+            taxPence: tax.vatRegistered ? vatIncluded(quote.totalPence, Number(tax.vatRate) || 0) : 0,
+            taxRate: tax.vatRegistered ? Number(tax.vatRate) || 0 : null,
             customerNote: note ?? null,
             shipFullName: delivery?.name ?? quote.org?.contactName ?? user.name,
             shipLine1: delivery?.address ?? quote.org?.address ?? null,

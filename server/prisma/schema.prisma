@@ -194,6 +194,11 @@ model User {
   lastLoginAt        DateTime?
   /// Private note for staff (customer service).
   staffNote          String?
+  /// Two-step login (TOTP). Secret is encrypted with JWT_SECRET; null until set up.
+  mfaSecret          String?
+  mfaEnabledAt       DateTime?
+  /// SHA-256 hashes of unused one-time recovery codes.
+  mfaRecoveryCodes   String[]  @default([])
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -208,6 +213,7 @@ model User {
   returns     ReturnRequest[]
   orgMember   OrgMember?
   kitDesigns  KitDesign[]
+  ownedOrgs   Organization[] @relation("OrgSalesOwner")
 }
 
 /// One-time links (password reset, email verification, staff invitation).
@@ -422,6 +428,8 @@ model Variant {
   size       String
   sku        String @unique
   stock      Int    @default(0)
+  /// Units held by unpaid checkouts. Customers can buy stock - reserved.
+  reserved   Int    @default(0)
   /// Optional price override in pence (e.g. XXL costs more). Null = use product price.
   pricePence Int?
   sortOrder  Int    @default(0)
@@ -494,6 +502,22 @@ model Order {
   shippingPence Int         @default(0)
   discountPence Int         @default(0)
   totalPence    Int
+  /// Organisation price-group discount included in discountPence.
+  groupDiscountPence Int     @default(0)
+  /// VAT included in totalPence (prices are VAT-inclusive), snapshotted at checkout.
+  taxPence      Int         @default(0)
+  taxRate       Decimal?    @db.Decimal(5, 2)
+  /// True while this unpaid order holds stock (Variant.reserved).
+  stockReserved Boolean     @default(false)
+
+  // Billing address, copied from Stripe when payment succeeds.
+  billFullName String?
+  billLine1    String?
+  billLine2    String?
+  billCity     String?
+  billCounty   String?
+  billPostcode String?
+  billCountry  String?
 
   // Delivery address, copied from Stripe when payment succeeds (empty while PENDING).
   shipFullName String?
@@ -800,9 +824,18 @@ model Organization {
   reviewNote   String?
   reviewedById String?
   reviewedAt   DateTime?
+  priceGroupId String?
+  /// e.g. "Pay on order", "30 days"
+  paymentTerms String?
+  /// Null = no limit. Outstanding unpaid B2B orders may not exceed this.
+  creditLimitPence Int?
+  /// Staff member who looks after this organisation.
+  salesOwnerId String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  priceGroup   PriceGroup? @relation(fields: [priceGroupId], references: [id], onDelete: SetNull)
+  salesOwner   User?       @relation("OrgSalesOwner", fields: [salesOwnerId], references: [id], onDelete: SetNull)
   members      OrgMember[]
   invitations  OrgInvitation[]
   teams        Team[]
@@ -1043,4 +1076,33 @@ model KitActivity {
   design KitDesign @relation(fields: [designId], references: [id], onDelete: Cascade)
 
   @@index([designId, createdAt])
+}
+
+/// Trade pricing for organisations: a % off catalogue prices.
+model PriceGroup {
+  id              String         @id @default(cuid())
+  name            String         @unique
+  discountPercent Decimal        @db.Decimal(5, 2)
+  description     String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  orgs            Organization[]
+}
+
+/// Store settings edited in the admin (key -> JSON value). Secrets stay in env vars.
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Staff overrides for automatic emails. Missing row = built-in wording.
+model EmailTemplate {
+  key       String   @id
+  enabled   Boolean  @default(true)
+  subject   String?
+  heading   String?
+  /// Extra paragraph added before the built-in text.
+  intro     String?
+  updatedAt DateTime @updatedAt
 }
