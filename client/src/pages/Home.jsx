@@ -246,9 +246,9 @@ function FeatureBanner({ title, text, action, to, art, bleed }) {
 // ─── Sport tiles ──────────────────────────────────────────
 
 const SPORT_PHOTOS = {
-  football: '/kits/football-kit.jpg',
-  rugby: '/kits/rugby-kit.jpg',
-  cricket: '/kits/cricket-kit.png',
+  football: '/kits/football-mannequin.webp',
+  rugby: '/kits/rugby-mannequin.webp',
+  cricket: '/kits/cricket-mannequin.webp',
 }
 
 function SportTiles() {
@@ -278,17 +278,28 @@ function SportTiles() {
 
 // ─── Two large category cards ─────────────────────────────
 
+// Photos for the two featured categories. Socks and Hoodies are shown first when they exist.
+const CATEGORY_PHOTOS = {
+  socks: { src: '/kits/socks-category.webp', position: 'object-[50%_75%]' },
+  hoodies: { src: '/kits/hoodies-category.webp', position: 'object-[50%_20%]' },
+}
+
 function CategoryCards() {
   const { categories } = useCatalog()
-  const picks = [...categories].sort((a, b) => Boolean(b.imageUrl) - Boolean(a.imageUrl)).slice(0, 2)
+  const rank = (c) => (CATEGORY_PHOTOS[c.slug] ? 2 : c.imageUrl ? 1 : 0)
+  const picks = [...categories].sort((a, b) => rank(b) - rank(a)).slice(0, 2)
   if (picks.length === 0) return null
   return (
     <section className="mt-16 grid gap-3 px-3 md:mt-20 md:grid-cols-2 md:px-5" aria-label="Shop by category">
       {picks.map((c, i) => (
         <Reveal key={c.slug} delay={i * 0.08}>
           <Link to={`/shop/${c.slug}`} className="group relative flex h-[420px] items-end overflow-hidden rounded-[28px] bg-[#111] md:h-[520px]">
-            {c.imageUrl ? (
-              <img src={c.imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-105" />
+            {CATEGORY_PHOTOS[c.slug] || c.imageUrl ? (
+              <img
+                src={CATEGORY_PHOTOS[c.slug]?.src ?? c.imageUrl}
+                alt=""
+                className={`absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out-expo group-hover:scale-105 ${CATEGORY_PHOTOS[c.slug]?.position ?? ''}`}
+              />
             ) : (
               <img src={LOGO} alt="" className="absolute inset-0 m-auto w-2/3 opacity-10" />
             )}
