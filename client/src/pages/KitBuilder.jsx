@@ -111,6 +111,11 @@ function CardGrid({ children }) {
 
 const kitFor = (garment, design, colourway) => ({ garment, pattern: design.pattern, primary: colourway.primary, secondary: colourway.secondary, trim: colourway.trim })
 
+// Choosing a product shows plain white garments; choosing a design shows each pattern in black and white.
+// Colours come in at the colourway step.
+const PLAIN_WHITE = { primary: '#f4f4f2', secondary: '#f4f4f2', trim: '#f4f4f2' }
+const BLACK_WHITE = { primary: '#f4f4f2', secondary: '#16171a', trim: '#16171a' }
+
 // ─── Steps: sport → product → design → colourway ─────────
 
 export default function KitBuilder() {
@@ -139,11 +144,9 @@ export default function KitBuilder() {
     // Not custom made: ready-to-wear kit from the shop.
     cards.push({ key: 'ready-made', title: 'Ready-made Kit', to: '/shop', kit: kitFor('quarterZip', findDesign('classic'), findColourway('black-cyan')) })
   } else if (!product) {
-    const cover = [findDesign(sport.cover.design), findColourway(sport.cover.colourway)]
-    cards = sport.products.filter((p) => !options.off('PRODUCT', `${sport.slug}/${p.slug}`)).map((p) => ({ key: p.slug, title: p.name, to: kitPath(sport.slug, p.slug), kit: kitFor(p.garment, ...cover) }))
+    cards = sport.products.filter((p) => !options.off('PRODUCT', `${sport.slug}/${p.slug}`)).map((p) => ({ key: p.slug, title: p.name, to: kitPath(sport.slug, p.slug), kit: kitFor(p.garment, findDesign('classic'), PLAIN_WHITE) }))
   } else if (!design) {
-    const colourway = findColourway(sport.cover.colourway)
-    cards = DESIGNS.filter((d) => !options.off('DESIGN', d.slug)).map((d) => ({ key: d.slug, title: d.name, to: kitPath(sport.slug, product.slug, d.slug), kit: kitFor(product.garment, d, colourway) }))
+    cards = DESIGNS.filter((d) => !options.off('DESIGN', d.slug)).map((d) => ({ key: d.slug, title: d.name, to: kitPath(sport.slug, product.slug, d.slug), kit: kitFor(product.garment, d, BLACK_WHITE) }))
   } else {
     cards = COLOURWAYS.filter((c) => !options.off('COLOURWAY', c.slug)).map((c) => ({ key: c.slug, title: `${design.name} – ${c.name}`, to: kitPath(sport.slug, product.slug, design.slug, c.slug), kit: kitFor(product.garment, design, c) }))
   }

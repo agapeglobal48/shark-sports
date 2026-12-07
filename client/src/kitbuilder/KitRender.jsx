@@ -233,7 +233,7 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
           {/* Folds in the cloth */}
           {folds && (
             <g fill="none" strokeLinecap="round" transform={foldFlip}>
-              <g stroke="#000" strokeOpacity="0.3" strokeWidth="16" filter={`url(#${id('fold')})`}>
+              <g stroke="#000" strokeOpacity={isLight(kit.primary) ? 0.14 : 0.3} strokeWidth="16" filter={`url(#${id('fold')})`}>
                 {folds.shadow.map((d) => (
                   <path key={d} d={d} />
                 ))}
