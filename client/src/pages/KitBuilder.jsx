@@ -1,8 +1,11 @@
-import { Fragment, useRef, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Check, Download, Minus, Plus, RotateCw, Save, Send, Trash2, X } from 'lucide-react'
 import { COLOURWAYS, DESIGNS, PALETTE, SPORTS, findColourway, findDesign, findProduct, findSport, kitPath } from '../kitbuilder/data.js'
 import { KitFace } from '../kitbuilder/KitRender.jsx'
+import { svgToImage } from '../kitbuilder/exportSvg.js'
+// three.js is large, so the 3D viewer loads only when the customiser opens.
+const Kit3D = lazy(() => import('../kitbuilder/Kit3D.jsx'))
 import { garmentHasSleeves, garmentTakesPrint, isLight } from '../kitbuilder/garments.js'
 import { SIZE_PRODUCTS } from '../content/sizes.js'
 import { BUSINESS } from '../content/business.js'
@@ -84,12 +87,19 @@ function KitShell({ trail, children }) {
   )
 }
 
-function KitCard({ to, kit, title, onClick }) {
+function KitCard({ to, kit, image, title, onClick }) {
   const inner = (
     <>
-      <span className="block px-6 pt-8">
-        <KitFace kit={kit} className="mx-auto aspect-[400/440] w-full max-w-60 transition-transform duration-500 ease-out-expo group-hover:scale-105" label={title} />
-      </span>
+      {image ? (
+        // Photo cards (the first step): the picture fills the top of the card.
+        <span className="block overflow-hidden rounded-t-xl bg-[#f3f3f1]">
+          <img src={image} alt="" loading="lazy" decoding="async" width="720" height="900" className="aspect-[4/5] w-full object-cover transition-transform duration-500 ease-out-expo group-hover:scale-105" />
+        </span>
+      ) : (
+        <span className="block px-6 pt-8">
+          <KitFace kit={kit} className="mx-auto aspect-[400/440] w-full max-w-60 transition-transform duration-500 ease-out-expo group-hover:scale-105" label={title} />
+        </span>
+      )}
       <span className="block px-4 pb-6 pt-5 text-center text-lg">{title}</span>
     </>
   )
@@ -140,9 +150,10 @@ export default function KitBuilder() {
   // Cards for the current step.
   let cards
   if (!sport) {
-    cards = SPORTS.filter((s) => !options.off('SPORT', s.slug)).map((s) => ({ key: s.slug, title: s.name, to: kitPath(s.slug), kit: kitFor(s.products[0].garment, findDesign(s.cover.design), findColourway(s.cover.colourway)) }))
+    // Photos for each sport, from public/kit-builder/sports/<slug>.webp
+    cards = SPORTS.filter((s) => !options.off('SPORT', s.slug)).map((s) => ({ key: s.slug, title: s.name, to: kitPath(s.slug), image: `/kit-builder/sports/${s.slug}.webp` }))
     // Not custom made: ready-to-wear kit from the shop.
-    cards.push({ key: 'ready-made', title: 'Ready-made Kit', to: '/shop', kit: kitFor('quarterZip', findDesign('classic'), findColourway('black-cyan')) })
+    cards.push({ key: 'ready-made', title: 'Ready-made Kit', to: '/shop', image: '/kit-builder/sports/ready-made.webp' })
   } else if (!product) {
     cards = sport.products.filter((p) => !options.off('PRODUCT', `${sport.slug}/${p.slug}`)).map((p) => ({ key: p.slug, title: p.name, to: kitPath(sport.slug, p.slug), kit: kitFor(p.garment, findDesign('classic'), PLAIN_WHITE) }))
   } else if (!design) {
@@ -161,7 +172,7 @@ export default function KitBuilder() {
       <CardGrid>
         {cards.map((c) => (
           <li key={c.key}>
-            <KitCard to={c.to} kit={c.kit} title={c.title} />
+            <KitCard to={c.to} kit={c.kit} image={c.image} title={c.title} />
           </li>
         ))}
       </CardGrid>
@@ -236,34 +247,6 @@ function resizeLogo(file) {
       reject(new Error('That image could not be read.'))
     }
     img.src = url
-  })
-}
-
-async function toDataUrl(src) {
-  const blob = await (await fetch(src)).blob()
-  return new Promise((resolve) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result)
-    reader.readAsDataURL(blob)
-  })
-}
-
-// Draws an SVG to an image. Linked images (the Mako logo) are inlined first,
-// because a standalone SVG image can't load other files.
-async function svgToImage(svg) {
-  const copy = svg.cloneNode(true)
-  copy.setAttribute('width', '1000')
-  copy.setAttribute('height', '1100')
-  const logoData = await toDataUrl(LOGO)
-  copy.querySelectorAll('image').forEach((img) => {
-    if (img.getAttribute('href') === LOGO) img.setAttribute('href', logoData)
-  })
-  const source = new XMLSerializer().serializeToString(copy)
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('Image export failed.'))
-    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(source)}`
   })
 }
 
@@ -387,6 +370,9 @@ function Customiser() {
   const [custom, setCustom] = useState(() => (colourway ? { ...defaultCustom(colourway), ...location.state?.load } : null))
   const [tab, setTab] = useState(0)
   const [angle, setAngle] = useState(0)
+  // Falls back to the flat front/back view if the device can't show 3D.
+  const [use3d, setUse3d] = useState(true)
+  const disable3d = useCallback(() => setUse3d(false), [])
   const [dragging, setDragging] = useState(false)
   const [notice, setNotice] = useState(null)
   const [textTarget, setTextTarget] = useState('text')
@@ -951,8 +937,20 @@ function Customiser() {
                 {showingBack ? 'View Front' : 'View Back'}
               </button>
             </div>
+            {use3d && (
+              <div className="mx-auto mt-2 aspect-[400/440] max-h-[60vh] w-full max-w-lg">
+                <Suspense fallback={<KitFace kit={kit} side={showingBack ? 'back' : 'front'} label={designTitle} />}>
+                  <Kit3D kit={kit} angle={angle} onAngleChange={setAngle} onError={disable3d} label={`${designTitle}, 3D view. Drag to turn.`} />
+                </Suspense>
+              </div>
+            )}
+            {/* Flat front and back: shown when 3D isn't available, and always used for the download image */}
             <div
-              className={cx('mx-auto mt-2 aspect-[400/440] max-h-[60vh] w-full max-w-lg touch-pan-y select-none', dragging ? 'cursor-grabbing' : 'cursor-grab')}
+              aria-hidden={use3d || undefined}
+              className={cx(
+                'mx-auto mt-2 aspect-[400/440] max-h-[60vh] w-full max-w-lg touch-pan-y select-none',
+                use3d ? 'pointer-events-none absolute -left-[9999px] top-0 h-[440px] w-[400px]' : dragging ? 'cursor-grabbing' : 'cursor-grab',
+              )}
               style={{ perspective: 1200 }}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}

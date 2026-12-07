@@ -41,7 +41,9 @@ function PatternShapes({ pattern, color, mirrored, uid }) {
  * One side of a kit. `kit` holds the garment, pattern and colours plus any
  * customisation (logos, sponsors, names and numbers).
  */
-export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-full', label }) {
+export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-full', label, variant }) {
+  // 'texture': flat artwork for the 3D viewer, which adds its own light and shadow.
+  const flat = variant === 'texture'
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const garment = GARMENTS[kit.garment] ?? GARMENTS.shirt
   const body = garment[side]
@@ -188,6 +190,11 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
         <pattern id={id('mesh')} width="3.4" height="3.4" patternUnits="userSpaceOnUse">
           <circle cx="1.7" cy="1.7" r="0.5" fill="#000" fillOpacity="0.1" />
         </pattern>
+        {/* Ribbed cuff (socks) */}
+        <pattern id={id('rib')} width="7" height="10" patternUnits="userSpaceOnUse">
+          <rect width="2.6" height="10" fill="#000" fillOpacity="0.16" />
+          <rect x="3.4" width="1.4" height="10" fill="#fff" fillOpacity="0.1" />
+        </pattern>
         {/* Ribbed knit for sweaters */}
         <pattern id={id('knit')} width="12" height="18" patternUnits="userSpaceOnUse">
           <rect width="12" height="18" fill="#fff" fillOpacity="0.05" />
@@ -196,7 +203,7 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
         </pattern>
       </defs>
 
-      <g filter={`url(#${id('shadow')})`}>
+      <g filter={flat ? undefined : `url(#${id('shadow')})`}>
         {/* Inside of the shirt and the collar behind it, seen through the neck */}
         {side === 'front' && garment.neck && (
           <>
@@ -226,6 +233,7 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
           <rect width="400" height="440" filter={`url(#${id('grain')})`} opacity="0.22" style={{ mixBlendMode: 'overlay' }} />
           {garment.mesh && <rect width="400" height="440" fill={`url(#${id('mesh')})`} />}
           {garment.knit && <rect width="400" height="440" fill={`url(#${id('knit')})`} />}
+          {garment.ribs && <rect x={garment.ribs[0]} y={garment.ribs[1]} width={garment.ribs[2]} height={garment.ribs[3]} fill={`url(#${id('rib')})`} />}
           {/* Sleeves sit slightly in shadow */}
           {garment.sleeveShade?.map((d, i) => (
             <path key={`sleeve-${i}`} d={d} fill="#000" fillOpacity="0.09" />
@@ -233,7 +241,7 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
           {/* Folds in the cloth */}
           {folds && (
             <g fill="none" strokeLinecap="round" transform={foldFlip}>
-              <g stroke="#000" strokeOpacity={isLight(kit.primary) ? 0.14 : 0.3} strokeWidth="16" filter={`url(#${id('fold')})`}>
+              <g stroke="#000" strokeOpacity={(isLight(kit.primary) ? 0.14 : 0.3) * (flat ? 0.5 : 1)} strokeWidth="16" filter={`url(#${id('fold')})`}>
                 {folds.shadow.map((d) => (
                   <path key={d} d={d} />
                 ))}
@@ -245,9 +253,13 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
               </g>
             </g>
           )}
-          <rect width="400" height="440" fill={`url(#${shadeId})`} />
-          <rect width="400" height="440" fill={`url(#${id('drop')})`} />
-          <rect width="400" height="440" fill={`url(#${id('key')})`} />
+          {!flat && (
+            <>
+              <rect width="400" height="440" fill={`url(#${shadeId})`} />
+              <rect width="400" height="440" fill={`url(#${id('drop')})`} />
+              <rect width="400" height="440" fill={`url(#${id('key')})`} />
+            </>
+          )}
           {/* Sewn seams: a dark stitch line with a light edge beside it */}
           {garment.seams?.map((d) => (
             <g key={`seam-${d}`} fill="none" strokeLinecap="round">
@@ -264,7 +276,7 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
             </g>
           ))}
           {/* A little darker right at the edges */}
-          <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.3" strokeWidth="12" filter={`url(#${id('rim')})`} />
+          {!flat && <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.3" strokeWidth="12" filter={`url(#${id('rim')})`} />}
         </g>
         {side === 'front' &&
           garment.collar.map((d) => (
