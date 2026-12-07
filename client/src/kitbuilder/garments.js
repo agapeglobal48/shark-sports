@@ -31,6 +31,52 @@ const LONG_SLEEVES = [
   'M300 50 C334 60 352 84 362 130 L386 388 L340 398 L318 250 L312 176 Q294 120 300 50 Z',
 ]
 
+// Fabric folds: soft shadows (`shadow`) with a lit ridge beside them (`light`), blurred when drawn.
+const TOP_FOLDS = {
+  shadow: [
+    'M94 178 C108 205 122 228 146 262', // drape from the armpits
+    'M306 178 C292 205 278 228 254 262',
+    'M112 352 C150 366 178 362 206 352', // gathers above the hem
+    'M214 384 C246 372 276 376 300 390',
+    'M150 54 C176 80 224 80 250 54', // under the collar
+    'M60 126 C54 150 44 172 32 196', // sleeve creases
+    'M340 126 C346 150 356 172 368 196',
+    'M196 210 C192 270 198 330 192 400', // a long, faint fold down the front
+  ],
+  light: [
+    'M112 176 C124 200 138 222 160 250',
+    'M288 176 C276 200 262 222 240 250',
+    'M120 340 C156 352 180 350 204 340',
+    'M80 120 C72 146 62 168 50 192',
+    'M320 120 C328 146 338 168 350 192',
+    'M212 220 C208 280 214 330 210 390',
+  ],
+}
+const LONG_TOP_FOLDS = {
+  shadow: [...TOP_FOLDS.shadow.slice(0, 5), 'M24 280 C40 290 58 290 76 280', 'M376 280 C360 290 342 290 324 280', 'M30 236 C48 246 64 246 80 238', 'M370 236 C352 246 336 246 320 238', TOP_FOLDS.shadow[7]],
+  light: [...TOP_FOLDS.light.slice(0, 3), 'M26 266 C42 274 58 274 74 266', 'M374 266 C358 274 342 274 326 266', TOP_FOLDS.light[5]],
+}
+const VEST_FOLDS = {
+  shadow: ['M96 168 C112 200 126 228 150 262', 'M304 168 C288 200 274 228 250 262', TOP_FOLDS.shadow[2], TOP_FOLDS.shadow[3], TOP_FOLDS.shadow[7]],
+  light: ['M114 166 C128 196 140 222 162 250', 'M286 166 C272 196 260 222 238 250', TOP_FOLDS.light[2], TOP_FOLDS.light[5]],
+}
+const SHORTS_FOLDS = {
+  shadow: ['M196 196 C184 248 166 290 140 330', 'M204 196 C216 248 234 290 260 330', 'M118 92 C116 110 114 126 112 142', 'M282 92 C284 110 286 126 288 142', 'M160 90 L156 128', 'M240 90 L244 128'],
+  light: ['M180 200 C170 246 154 286 128 322', 'M220 200 C230 246 246 286 272 322', 'M136 92 L132 136', 'M264 92 L268 136'],
+}
+const SOCK_FOLDS = {
+  shadow: ['M152 122 C190 130 220 130 250 122', 'M152 232 C190 244 222 244 250 232', 'M152 262 C190 276 222 276 250 262'],
+  light: ['M152 132 C190 140 220 140 250 132', 'M152 244 C190 256 222 256 250 244'],
+}
+const LEG_FOLDS = {
+  shadow: ['M200 70 V150', 'M118 250 C138 258 156 258 172 250', 'M228 250 C246 258 262 258 282 250', 'M126 282 C142 288 156 288 170 282', 'M230 282 C246 288 258 288 274 282'],
+  light: ['M120 262 C138 270 156 270 172 262', 'M228 262 C246 270 262 270 280 262'],
+}
+// Stitching along hems and cuffs, drawn as small dashes.
+const TOP_HEM_STITCH = 'M92 398 Q200 414 308 398'
+const SHORT_CUFF_STITCH = ['M12 186 L74 212', 'M388 186 L326 212']
+const LONG_CUFF_STITCH = ['M17 364 L63 374', 'M383 364 L337 374']
+
 const TOP_LAYOUT = {
   logoY: 140,
   sponsorY: 215,
@@ -48,6 +94,7 @@ const TOP_LAYOUT = {
 
 export const GARMENTS = {
   shirt: {
+    folds: TOP_FOLDS, stitches: [TOP_HEM_STITCH, ...SHORT_CUFF_STITCH], mesh: true,
     sleeveShade: SHORT_SLEEVES,
     neckBand: BACK_COLLAR,
     neck: neckInside(72),
@@ -60,6 +107,7 @@ export const GARMENTS = {
     layout: TOP_LAYOUT,
   },
   longSleeve: {
+    folds: LONG_TOP_FOLDS, stitches: [TOP_HEM_STITCH, ...LONG_CUFF_STITCH], mesh: true,
     sleeveShade: LONG_SLEEVES,
     neckBand: BACK_COLLAR,
     neck: neckInside(72),
@@ -78,6 +126,7 @@ export const GARMENTS = {
     },
   },
   rugby: {
+    folds: TOP_FOLDS, stitches: [TOP_HEM_STITCH, ...SHORT_CUFF_STITCH],
     sleeveShade: SHORT_SLEEVES,
     neck: neckInside(88),
     seams: SHORT_SLEEVE_SEAMS,
@@ -89,6 +138,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 165, sponsorY: 230 },
   },
   polo: {
+    folds: TOP_FOLDS, stitches: [TOP_HEM_STITCH, ...SHORT_CUFF_STITCH],
     sleeveShade: SHORT_SLEEVES,
     neck: neckInside(88),
     seams: SHORT_SLEEVE_SEAMS,
@@ -100,6 +150,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 160, sponsorY: 230 },
   },
   vest: {
+    folds: VEST_FOLDS, stitches: ['M90 398 Q200 410 310 398'], mesh: true,
     neck: 'M160 40 C165 95 235 95 240 40 C225 33 175 33 160 40 Z',
     front: vestBody(95),
     back: vestBody(72),
@@ -109,6 +160,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 165, sponsorY: 232, numberY: 310, nameY: 145, backNumberY: 280, backUpperY: 112, sleeves: null },
   },
   shorts: {
+    folds: SHORTS_FOLDS, stitches: ['M78 90 H322', 'M42 312 H172', 'M228 312 H358'], mesh: true,
     seams: ['M200 84 V188', 'M84 84 L72 318', 'M316 84 L328 318'],
     front: SHORTS_BODY,
     back: SHORTS_BODY,
@@ -118,6 +170,7 @@ export const GARMENTS = {
     layout: { logoY: 125, logoX: { left: 262, center: 262, right: 138 }, numberY: 290, numberX: 112, initials: [288, 295], backNumberY: 215, sleeves: null, small: true },
   },
   socks: {
+    folds: SOCK_FOLDS, stitches: ['M150 72 H250'],
     seams: ['M150 300 C190 312 236 320 262 330'],
     front: SOCK_BODY,
     back: SOCK_BODY,
@@ -128,6 +181,7 @@ export const GARMENTS = {
   },
   // Accessories and extra items. They take colours and designs but no print.
   quarterZip: {
+    folds: LONG_TOP_FOLDS, stitches: [TOP_HEM_STITCH, ...LONG_CUFF_STITCH, 'M193 52 V198', 'M207 52 V198'],
     sleeveShade: LONG_SLEEVES,
     seams: LONG_SLEEVE_SEAMS,
     front: longBody(60),
@@ -138,6 +192,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, sponsorY: 240, sleeves: [[58, 200], [342, 200]] },
   },
   leggings: {
+    folds: LEG_FOLDS, stitches: ['M118 64 H282'],
     seams: ['M200 60 V150', 'M110 120 L104 398', 'M290 120 L296 398'],
     front: 'M120 30 H280 L292 120 L300 420 H226 L208 170 L200 150 L192 170 L174 420 H100 L108 120 Z',
     back: 'M120 30 H280 L292 120 L300 420 H226 L208 170 L200 150 L192 170 L174 420 H100 L108 120 Z',
@@ -148,6 +203,7 @@ export const GARMENTS = {
   },
   // Cricket: sleeveless V-neck sweater, trousers, helmet and cap.
   sweater: {
+    folds: VEST_FOLDS,
     front: 'M128 40 L170 40 L200 150 L230 40 L272 40 C276 92 292 128 320 146 L316 400 Q200 416 84 400 L80 146 C108 128 124 92 128 40 Z',
     back: 'M128 40 L170 40 C180 56 220 56 230 40 L272 40 C276 92 292 128 320 146 L316 400 Q200 416 84 400 L80 146 C108 128 124 92 128 40 Z',
     trimFront: [
@@ -172,6 +228,7 @@ export const GARMENTS = {
     layout: { ...TOP_LAYOUT, logoY: 200, sponsorY: null, numberY: 300, nameY: 140, backNumberY: 270, backUpperY: 100, backLowerY: 340, sleeves: null },
   },
   trousers: {
+    folds: LEG_FOLDS, stitches: ['M110 62 H290'],
     front: 'M112 30 H288 L302 130 L314 420 H222 L206 172 L200 152 L194 172 L178 420 H86 L98 130 Z',
     back: 'M112 30 H288 L302 130 L314 420 H222 L206 172 L200 152 L194 172 L178 420 H86 L98 130 Z',
     trimFront: ['M112 30 H288 L291 58 H109 Z'],

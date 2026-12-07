@@ -68,27 +68,96 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
   const fillRule = garment.evenOdd ? 'evenodd' : undefined
   const id = (name) => `kit-${name}-${uid}`
 
+  // Print (logos, sponsor, names, numbers) is drawn on the fabric, so it picks up the folds and shading.
+  const print =
+    layout &&
+    (side === 'front' ? (
+      <>
+        {/* Mako mark on the chest, opposite the club badge */}
+        {!layout.small && <image href={LOGO} x={makoX - 26} y={layout.logoY - 8} width="52" height="16" preserveAspectRatio="xMidYMid meet" style={{ filter: makoFilter }} />}
+        {clubLogo && <image href={clubLogo} x={logoX - logoSize / 2} y={layout.logoY - logoSize / 2} width={logoSize} height={logoSize} preserveAspectRatio="xMidYMid meet" />}
+        {layout.sleeves &&
+          [kit.sleeveRight, kit.sleeveLeft].map((choice, i) => {
+            const href = sleeveImage(choice)
+            if (!href) return null
+            const [x, y] = layout.sleeves[i]
+            return <image key={i} href={href} x={x - 18} y={y - 18} width="36" height="36" preserveAspectRatio="xMidYMid meet" style={{ filter: choice === 'mako' ? makoFilter : undefined }} />
+          })}
+        {kit.sponsorFront && layout.sponsorY && (
+          <text x="200" y={layout.sponsorY} fontSize={kit.sponsorFront.length > 10 ? 24 : 32} {...text}>
+            {kit.sponsorFront}
+          </text>
+        )}
+        {kit.number && kit.centralNumber && (
+          <text x={layout.numberX ?? 200} y={layout.numberY} fontSize={layout.small ? 54 : 62} {...text}>
+            {kit.number}
+          </text>
+        )}
+        {kit.number && layout.small && !kit.centralNumber && (
+          <text x={layout.numberX} y={layout.numberY} fontSize="54" {...text}>
+            {kit.number}
+          </text>
+        )}
+        {kit.initials && (
+          <text x={layout.initials[0]} y={layout.initials[1]} fontSize="20" {...text}>
+            {kit.initials}
+          </text>
+        )}
+      </>
+    ) : (
+      <>
+        {kit.backUpper && layout.backUpperY && (
+          <text x="200" y={layout.backUpperY} fontSize="18" {...text}>
+            {kit.backUpper}
+          </text>
+        )}
+        {kit.name && layout.nameY && (
+          <text x="200" y={layout.nameY} fontSize="30" letterSpacing="2" {...text}>
+            {kit.name}
+          </text>
+        )}
+        {kit.number && (
+          <text x="200" y={layout.backNumberY} fontSize={layout.small ? 70 : 120} {...text}>
+            {kit.number}
+          </text>
+        )}
+        {kit.backLower && layout.backLowerY && (
+          <text x="200" y={layout.backLowerY} fontSize="20" {...text}>
+            {kit.backLower}
+          </text>
+        )}
+      </>
+    ))
+  // Back view: folds mirror so the light still comes from the same side.
+  const folds = garment.folds
+  const foldFlip = side === 'back' ? 'translate(400 0) scale(-1 1)' : undefined
+
   return (
     <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 440" className={className} role="img" aria-label={label ?? `Kit, ${side}`}>
       <defs>
         <clipPath id={clipId}>
           <path d={body} clipRule={fillRule} />
         </clipPath>
-        {/* Round body: darker at the sides, light across the chest */}
         {/* Rounded body: shadow at the sides, light across the chest */}
         <linearGradient id={shadeId} x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0" stopColor="#000" stopOpacity="0.34" />
-          <stop offset="0.13" stopColor="#000" stopOpacity="0.08" />
-          <stop offset="0.36" stopColor="#fff" stopOpacity="0.12" />
-          <stop offset="0.56" stopColor="#fff" stopOpacity="0.04" />
-          <stop offset="0.86" stopColor="#000" stopOpacity="0.08" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.36" />
+          <stop offset="0" stopColor="#000" stopOpacity="0.38" />
+          <stop offset="0.14" stopColor="#000" stopOpacity="0.1" />
+          <stop offset="0.36" stopColor="#fff" stopOpacity="0.06" />
+          <stop offset="0.6" stopColor="#000" stopOpacity="0" />
+          <stop offset="0.86" stopColor="#000" stopOpacity="0.12" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.4" />
         </linearGradient>
         <linearGradient id={id('drop')} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#fff" stopOpacity="0.08" />
+          <stop offset="0" stopColor="#fff" stopOpacity="0.06" />
           <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.16" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.2" />
         </linearGradient>
+        {/* Soft studio light from the upper left */}
+        <radialGradient id={id('key')} cx="0.36" cy="0.26" r="0.6">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.16" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </radialGradient>
         <linearGradient id={id('collar')} x1="0" x2="0" y1="0" y2="1">
           <stop offset="0" stopColor="#fff" stopOpacity="0.25" />
           <stop offset="1" stopColor="#000" stopOpacity="0.2" />
@@ -96,9 +165,29 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
         <filter id={id('rim')} x="-10%" y="-10%" width="120%" height="120%">
           <feGaussianBlur stdDeviation="3" />
         </filter>
-        <filter id={id('shadow')} x="-15%" y="-15%" width="130%" height="130%">
-          <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000" floodOpacity="0.3" />
+        <filter id={id('fold')} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="6" />
         </filter>
+        <filter id={id('ridge')} x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="4" />
+        </filter>
+        <filter id={id('shadow')} x="-15%" y="-15%" width="130%" height="130%">
+          <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#000" floodOpacity="0.32" />
+        </filter>
+        {/* Cloth drape: gently bends the colours and print, as fabric does */}
+        <filter id={id('drape')} x="0" y="0" width="400" height="440" filterUnits="userSpaceOnUse">
+          <feTurbulence type="fractalNoise" baseFrequency="0.0045 0.011" numOctaves="1" seed="7" result="wave" />
+          <feDisplacementMap in="SourceGraphic" in2="wave" scale="12" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        {/* Woven grain of the fabric */}
+        <filter id={id('grain')} x="0" y="0" width="400" height="440" filterUnits="userSpaceOnUse">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" stitchTiles="stitch" />
+          <feColorMatrix type="saturate" values="0" />
+        </filter>
+        {/* Breathable sports mesh: tiny holes in a grid */}
+        <pattern id={id('mesh')} width="3.4" height="3.4" patternUnits="userSpaceOnUse">
+          <circle cx="1.7" cy="1.7" r="0.5" fill="#000" fillOpacity="0.1" />
+        </pattern>
         {/* Ribbed knit for sweaters */}
         <pattern id={id('knit')} width="12" height="18" patternUnits="userSpaceOnUse">
           <rect width="12" height="18" fill="#fff" fillOpacity="0.05" />
@@ -122,21 +211,43 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
           </>
         )}
         <g clipPath={`url(#${clipId})`}>
-          <rect width="400" height="440" fill={kit.primary} />
-          <PatternShapes pattern={kit.pattern} color={kit.secondary} mirrored={side === 'back'} uid={uid} />
-          {trims.map((d) => (
-            <path key={d} d={d} fill={kit.trim} />
-          ))}
-          {garment.stripes?.map((d) => (
-            <path key={`stripe-${d}`} d={d} fill={kit.primary} />
-          ))}
+          <g filter={`url(#${id('drape')})`}>
+            <rect width="400" height="440" fill={kit.primary} />
+            <PatternShapes pattern={kit.pattern} color={kit.secondary} mirrored={side === 'back'} uid={uid} />
+            {trims.map((d) => (
+              <path key={d} d={d} fill={kit.trim} />
+            ))}
+            {garment.stripes?.map((d) => (
+              <path key={`stripe-${d}`} d={d} fill={kit.primary} />
+            ))}
+            {print}
+          </g>
+          {/* Fabric surface */}
+          <rect width="400" height="440" filter={`url(#${id('grain')})`} opacity="0.22" style={{ mixBlendMode: 'overlay' }} />
+          {garment.mesh && <rect width="400" height="440" fill={`url(#${id('mesh')})`} />}
           {garment.knit && <rect width="400" height="440" fill={`url(#${id('knit')})`} />}
           {/* Sleeves sit slightly in shadow */}
           {garment.sleeveShade?.map((d, i) => (
             <path key={`sleeve-${i}`} d={d} fill="#000" fillOpacity="0.09" />
           ))}
+          {/* Folds in the cloth */}
+          {folds && (
+            <g fill="none" strokeLinecap="round" transform={foldFlip}>
+              <g stroke="#000" strokeOpacity="0.3" strokeWidth="16" filter={`url(#${id('fold')})`}>
+                {folds.shadow.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+              <g stroke="#fff" strokeOpacity="0.13" strokeWidth="10" filter={`url(#${id('ridge')})`}>
+                {folds.light.map((d) => (
+                  <path key={d} d={d} />
+                ))}
+              </g>
+            </g>
+          )}
           <rect width="400" height="440" fill={`url(#${shadeId})`} />
           <rect width="400" height="440" fill={`url(#${id('drop')})`} />
+          <rect width="400" height="440" fill={`url(#${id('key')})`} />
           {/* Sewn seams: a dark stitch line with a light edge beside it */}
           {garment.seams?.map((d) => (
             <g key={`seam-${d}`} fill="none" strokeLinecap="round">
@@ -145,8 +256,15 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
               <path d={d} stroke="#fff" strokeOpacity="0.22" strokeWidth="1" transform="translate(2 0)" />
             </g>
           ))}
+          {/* Top-stitching on hems and cuffs */}
+          {garment.stitches?.map((d) => (
+            <g key={`stitch-${d}`} fill="none" strokeDasharray="3.2 2.4" strokeLinecap="round">
+              <path d={d} stroke="#fff" strokeOpacity="0.2" strokeWidth="1" transform="translate(0 1)" />
+              <path d={d} stroke="#000" strokeOpacity="0.45" strokeWidth="1" />
+            </g>
+          ))}
           {/* A little darker right at the edges */}
-          <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.28" strokeWidth="10" filter={`url(#${id('rim')})`} />
+          <path d={body} fillRule={fillRule} fill="none" stroke="#000" strokeOpacity="0.3" strokeWidth="12" filter={`url(#${id('rim')})`} />
         </g>
         {side === 'front' &&
           garment.collar.map((d) => (
@@ -170,65 +288,6 @@ export function KitFace({ kit, side = 'front', svgRef, className = 'h-full w-ful
         )}
         {garment.button && <circle cx={garment.button[0]} cy={garment.button[1]} r="7" fill={kit.trim} stroke="#000" strokeOpacity="0.3" />}
       </g>
-
-      {layout &&
-        (side === 'front' ? (
-          <>
-            {/* Mako mark on the chest, opposite the club badge */}
-            {!layout.small && <image href={LOGO} x={makoX - 26} y={layout.logoY - 8} width="52" height="16" preserveAspectRatio="xMidYMid meet" style={{ filter: makoFilter }} />}
-            {clubLogo && <image href={clubLogo} x={logoX - logoSize / 2} y={layout.logoY - logoSize / 2} width={logoSize} height={logoSize} preserveAspectRatio="xMidYMid meet" />}
-            {layout.sleeves &&
-              [kit.sleeveRight, kit.sleeveLeft].map((choice, i) => {
-                const href = sleeveImage(choice)
-                if (!href) return null
-                const [x, y] = layout.sleeves[i]
-                return <image key={i} href={href} x={x - 18} y={y - 18} width="36" height="36" preserveAspectRatio="xMidYMid meet" style={{ filter: choice === 'mako' ? makoFilter : undefined }} />
-              })}
-            {kit.sponsorFront && layout.sponsorY && (
-              <text x="200" y={layout.sponsorY} fontSize={kit.sponsorFront.length > 10 ? 24 : 32} {...text}>
-                {kit.sponsorFront}
-              </text>
-            )}
-            {kit.number && kit.centralNumber && (
-              <text x={layout.numberX ?? 200} y={layout.numberY} fontSize={layout.small ? 54 : 62} {...text}>
-                {kit.number}
-              </text>
-            )}
-            {kit.number && layout.small && !kit.centralNumber && (
-              <text x={layout.numberX} y={layout.numberY} fontSize="54" {...text}>
-                {kit.number}
-              </text>
-            )}
-            {kit.initials && (
-              <text x={layout.initials[0]} y={layout.initials[1]} fontSize="20" {...text}>
-                {kit.initials}
-              </text>
-            )}
-          </>
-        ) : (
-          <>
-            {kit.backUpper && layout.backUpperY && (
-              <text x="200" y={layout.backUpperY} fontSize="18" {...text}>
-                {kit.backUpper}
-              </text>
-            )}
-            {kit.name && layout.nameY && (
-              <text x="200" y={layout.nameY} fontSize="30" letterSpacing="2" {...text}>
-                {kit.name}
-              </text>
-            )}
-            {kit.number && (
-              <text x="200" y={layout.backNumberY} fontSize={layout.small ? 70 : 120} {...text}>
-                {kit.number}
-              </text>
-            )}
-            {kit.backLower && layout.backLowerY && (
-              <text x="200" y={layout.backLowerY} fontSize="20" {...text}>
-                {kit.backLower}
-              </text>
-            )}
-          </>
-        ))}
     </svg>
   )
 }
