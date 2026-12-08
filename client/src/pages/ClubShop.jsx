@@ -123,6 +123,22 @@ export default function ClubShop() {
         </div>
       </Banner>
 
+      <Banner title={<>Club &amp; trade <span className="text-blaze">account</span></>} position="30% center">
+        <p className="text-lg text-bone/80">
+          For clubs, schools and organisations. Manage your teams and rosters, send us bulk kit requests and accept quotes online. Apply once and we'll
+          review your account.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Link to="/business" className="btn btn-primary">
+            <span>Apply for a club account</span>
+            <ArrowRight size={16} />
+          </Link>
+          <Link to="/business" className="btn btn-ghost">
+            <span>Sign in to your club account</span>
+          </Link>
+        </div>
+      </Banner>
+
       <section className="container-x py-16 md:py-24">
         <p className="eyebrow mb-4">How it works</p>
         <ol className="grid gap-4 md:grid-cols-3">
@@ -155,10 +171,15 @@ export default function ClubShop() {
           Talk to us about a <span className="text-blaze">club shop</span>
         </h2>
         <p className="mx-auto mt-4 max-w-xl text-bone/75">Tell us about your club and what you need, and we'll get back to you.</p>
-        <Link to="/contact" className="btn btn-primary mt-8">
-          <span>Contact us</span>
-          <ArrowRight size={16} />
-        </Link>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link to="/contact" className="btn btn-primary">
+            <span>Contact us</span>
+            <ArrowRight size={16} />
+          </Link>
+          <Link to="/business" className="btn btn-ghost">
+            <span>Club account</span>
+          </Link>
+        </div>
       </section>
     </div>
   )

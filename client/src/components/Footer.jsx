@@ -20,6 +20,7 @@ const ACCOUNT = [
   { to: '/login', label: 'Log in' },
   { to: '/register', label: 'Create account' },
   { to: '/account', label: 'My account' },
+  { to: '/business', label: 'Club & trade account' },
 ]
 
 export default function Footer() {
