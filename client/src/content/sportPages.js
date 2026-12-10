@@ -3,7 +3,9 @@
 // Pictures: each block shows Kit Builder drawings until a photo is added. To use a photo,
 // put it in client/public/sports/ and set `image: '/sports/<file>'` on that block.
 
-import { COLOURWAYS, DESIGNS } from '../kitbuilder/data.js'
+import { colourwaysFor, designsFor, findSport } from '../kitbuilder/data.js'
+
+const choiceLine = (slug) => `Choose from ${designsFor(findSport(slug)).length} designs and ${colourwaysFor(findSport(slug)).length} colourways, then fine-tune every colour.`
 
 const whites = { pattern: 'solid', primary: '#f4f1e8', secondary: '#13254a', trim: '#13254a' }
 const navy = { pattern: 'solid', primary: '#13254a', secondary: '#f4f1e8', trim: '#f4f1e8' }
@@ -84,7 +86,7 @@ export const SPORT_PAGES = {
         eyebrow: 'Kit Builder',
         title: 'Your design, your colours',
         points: [
-          `Choose from ${DESIGNS.length} designs and ${COLOURWAYS.length} colourways, then fine-tune every colour.`,
+          choiceLine('rugby'),
           'Add your club badge, sponsors, names and numbers.',
           'Save your design and send it to us for a quote.',
         ],
@@ -142,7 +144,7 @@ export const SPORT_PAGES = {
         eyebrow: 'Kit Builder',
         title: 'Your design, your colours',
         points: [
-          `Choose from ${DESIGNS.length} designs and ${COLOURWAYS.length} colourways, then fine-tune every colour.`,
+          choiceLine('football'),
           'Add your club badge, sponsors, names and numbers.',
           'Save your design and send it to us for a quote.',
         ],
@@ -200,7 +202,7 @@ export const SPORT_PAGES = {
         eyebrow: 'Kit Builder',
         title: 'Your design, your colours',
         points: [
-          `Choose from ${DESIGNS.length} designs and ${COLOURWAYS.length} colourways, then fine-tune every colour.`,
+          choiceLine('cricket'),
           'Add your club badge, sponsors, names and numbers.',
           'Save your design and send it to us for a quote.',
         ],

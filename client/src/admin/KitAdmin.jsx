@@ -318,7 +318,7 @@ export function KitSettings() {
             <ul className="grid grid-cols-2 gap-2">
               {DESIGNS.map((d) => (
                 <li key={d.slug}>
-                  <Toggle checked={get('DESIGN', d.slug).isActive} onChange={(on) => save('DESIGN', d.slug, { isActive: on })} label={d.name} />
+                  <Toggle checked={get('DESIGN', d.slug).isActive} onChange={(on) => save('DESIGN', d.slug, { isActive: on })} label={d.only ? `${d.name} (cricket)` : d.name} />
                 </li>
               ))}
             </ul>
@@ -327,7 +327,7 @@ export function KitSettings() {
             <ul className="grid grid-cols-2 gap-2">
               {COLOURWAYS.map((c) => (
                 <li key={c.slug}>
-                  <Toggle checked={get('COLOURWAY', c.slug).isActive} onChange={(on) => save('COLOURWAY', c.slug, { isActive: on })} label={c.name} />
+                  <Toggle checked={get('COLOURWAY', c.slug).isActive} onChange={(on) => save('COLOURWAY', c.slug, { isActive: on })} label={c.only ? `${c.name} (cricket)` : c.name} />
                 </li>
               ))}
             </ul>

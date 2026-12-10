@@ -29,6 +29,47 @@ function PatternShapes({ pattern, color, mirrored, uid }) {
         <rect width="400" height="440" fill={`url(#fade-${uid})`} />
       </>
     ),
+    // Cricket designs
+    // Raglan: sleeves and shoulders in the second colour, cut diagonally from the collar to the underarm.
+    raglan: (
+      <>
+        <path d="M0 0 H152 L88 176 L84 440 H0 Z" />
+        <path d="M400 0 H248 L312 176 L316 440 H400 Z" />
+      </>
+    ),
+    // Sweep: a curved band from the left shoulder down to the right hip, with a thin line beside it.
+    sweep: (
+      <>
+        <path d="M96 52 C150 170 250 236 400 258 V318 C236 296 130 214 52 86 Z" />
+        <path d="M40 112 C118 236 226 316 400 336 V350 C222 332 110 252 30 126 Z" />
+      </>
+    ),
+    // Pace: two bands rising across the chest.
+    pace: (
+      <>
+        <polygon points="0,300 400,124 400,160 0,336" />
+        <polygon points="0,352 400,176 400,190 0,366" />
+      </>
+    ),
+    // Side panels: narrow panels from the underarm to the hem, and the sleeves' undersides.
+    sidePanels: (
+      <>
+        <path d="M80 168 L126 178 L122 440 H78 Z M36 112 L6 204 L30 214 L62 120 Z" />
+        <path d="M320 168 L274 178 L278 440 H322 Z M364 112 L394 204 L370 214 L338 120 Z" />
+      </>
+    ),
+    // Shoulder fade: solid colour across the shoulders, fading out by mid-chest.
+    topFade: (
+      <>
+        <defs>
+          <linearGradient id={`topfade-${uid}`} x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0.12" stopColor={color} />
+            <stop offset="0.6" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <rect width="400" height="440" fill={`url(#topfade-${uid})`} />
+      </>
+    ),
   }
   return (
     <g fill={color} transform={mirrored ? 'translate(400 0) scale(-1 1)' : undefined}>

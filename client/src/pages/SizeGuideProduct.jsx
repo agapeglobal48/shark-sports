@@ -2,24 +2,13 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Info } from 'lucide-react'
 import GarmentArt from '../components/GarmentArt.jsx'
-import { COLUMNS, GUIDES, RANGE_LABELS, SIZE_PRODUCTS, hasMeasurements } from '../content/sizes.js'
+import { COLUMNS, GUIDES, RANGE_LABELS, SIZE_PRODUCTS, formatValue, hasMeasurements } from '../content/sizes.js'
 import { useSeo } from '../hooks/useSeo.js'
 import { cx } from '../lib/format.js'
 import NotFound from './NotFound.jsx'
 import { KitDesignerCta, ProductTile } from './SizeGuide.jsx'
 
 const CM_PER_INCH = 2.54
-const toInches = (cm) => (cm / CM_PER_INCH).toFixed(1)
-
-function formatValue(value, column, useInches) {
-  if (value == null || value === '') return '–'
-  if (COLUMNS[column].unit || !useInches) return String(value)
-  return String(value)
-    .split(/\s*[-–]\s*/)
-    .map((part) => (Number.isNaN(Number(part)) ? part : toInches(Number(part))))
-    .join('–')
-}
-
 // The top of a 'to fit' value such as '86-91', so the finder can compare it.
 const upperBound = (value) => Number(String(value).split(/[-–]/).pop())
 

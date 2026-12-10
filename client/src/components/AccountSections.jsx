@@ -8,6 +8,7 @@ import { cldImage, formatPrice } from '../lib/format.js'
 import { date } from '../lib/display.js'
 import ImagePlaceholder from './ImagePlaceholder.jsx'
 import { Badge, Field, Notice, Panel } from './StoreUI.jsx'
+import { useDialog } from './Dialogs.jsx'
 
 // ─── Address book ────────────────────────────────────────
 
@@ -17,10 +18,11 @@ export function AddressBook() {
   const { data, reload } = useResource(() => call.get('/account/addresses'))
   const [editing, setEditing] = useState(null)
   const [error, setError] = useState('')
+  const { confirm } = useDialog()
   const addresses = data?.addresses ?? []
 
   async function remove(a) {
-    if (!window.confirm(`Delete the address for ${a.fullName}?`)) return
+    if (!(await confirm({ title: 'Delete this address?', text: `The address for ${a.fullName} will be removed from your account.`, confirmLabel: 'Delete address', danger: true }))) return
     try {
       await call.del(`/account/addresses/${a.id}`)
       reload()

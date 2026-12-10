@@ -94,4 +94,16 @@ export const SIZE_PRODUCTS = [
 ]
 
 /** True once at least one size in the range has a measurement filled in. */
+const CM_PER_INCH = 2.54
+
+/** A chart value for display, in cm or converted to inches ('86-91' stays a range). */
+export function formatValue(value, column, useInches) {
+  if (value == null || value === '') return '–'
+  if (COLUMNS[column].unit || !useInches) return String(value)
+  return String(value)
+    .split(/\s*[-–]\s*/)
+    .map((part) => (Number.isNaN(Number(part)) ? part : (Number(part) / CM_PER_INCH).toFixed(1)))
+    .join('–')
+}
+
 export const hasMeasurements = (chart) => chart.rows.some((row) => chart.columns.some((c) => row[c] != null && row[c] !== ''))

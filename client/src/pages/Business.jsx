@@ -8,6 +8,7 @@ import { useSeo } from '../hooks/useSeo.js'
 import { cx, formatPrice } from '../lib/format.js'
 import { date, isoDate } from '../lib/display.js'
 import { Badge, Field, Notice, Panel } from '../components/StoreUI.jsx'
+import { useDialog } from '../components/Dialogs.jsx'
 
 const ORG_TYPES = ['Club', 'School', 'University', 'Academy', 'League or association', 'Business', 'Other']
 const ROLE_NAMES = { ORG_ADMIN: 'Account admin', BUYER: 'Buyer', TEAM_MANAGER: 'Team manager', FINANCE_VIEWER: 'Finance (view only)' }
@@ -610,10 +611,11 @@ export function QuoteCard({ quote, canRespond, respondUrl, onDone }) {
   const [note, setNote] = useState('')
   const [state, setState] = useState({ busy: false, error: '', done: '' })
   const navigate = useNavigate()
+  const { confirm } = useDialog()
   const open = quote.status === 'ISSUED'
 
   async function respond(action) {
-    if (action === 'accept' && !window.confirm(`Accept quote ${quote.number} for ${formatPrice(quote.totalPence)}? This creates an order.`)) return
+    if (action === 'accept' && !(await confirm({ title: `Accept quote ${quote.number}?`, text: `This accepts the quote for ${formatPrice(quote.totalPence)} and creates an order.`, confirmLabel: 'Accept quote' }))) return
     setState({ busy: true, error: '', done: '' })
     try {
       const res = await call.post(respondUrl, { action, note: note || null })
@@ -768,6 +770,7 @@ function Orders() {
 // ─── People ───
 function Members({ role }) {
   const { user } = useAuth()
+  const { confirm } = useDialog()
   const { data, reload } = useResource(() => call.get('/business/members'))
   const [invite, setInvite] = useState({ email: '', role: 'BUYER' })
   const [message, setMessage] = useState(null)
@@ -821,7 +824,7 @@ function Members({ role }) {
                 )}
               </span>
               {isAdmin && m.user.id !== user.id && (
-                <button type="button" className="text-mute hover:text-red-300" onClick={() => window.confirm(`Remove ${m.user.name}?`) && run(() => call.del(`/business/members/${m.id}`))} aria-label={`Remove ${m.user.name}`}>
+                <button type="button" className="text-mute hover:text-red-300" onClick={async () => (await confirm({ title: `Remove ${m.user.name}?`, text: 'They will lose access to your club account.', confirmLabel: 'Remove', danger: true })) && run(() => call.del(`/business/members/${m.id}`))} aria-label={`Remove ${m.user.name}`}>
                   <Trash2 size={14} />
                 </button>
               )}

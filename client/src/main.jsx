@@ -8,6 +8,7 @@ import { AuthProvider } from './context/AuthContext.jsx'
 import { CartProvider } from './context/CartContext.jsx'
 import { CatalogProvider } from './context/CatalogContext.jsx'
 import { SiteProvider } from './context/SiteContext.jsx'
+import { DialogProvider } from './components/Dialogs.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -18,7 +19,9 @@ createRoot(document.getElementById('root')).render(
           <CatalogProvider>
             <SiteProvider>
               <CartProvider>
-                <App />
+                <DialogProvider>
+                  <App />
+                </DialogProvider>
               </CartProvider>
             </SiteProvider>
           </CatalogProvider>

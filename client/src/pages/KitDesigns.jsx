@@ -11,6 +11,7 @@ import { KitFace } from '../kitbuilder/KitRender.jsx'
 import { findColourway, findDesign, findProduct, findSport, kitPath } from '../kitbuilder/data.js'
 import { Badge, Field, Notice, Panel } from '../components/StoreUI.jsx'
 import { QuoteCard } from './Business.jsx'
+import { useDialog } from '../components/Dialogs.jsx'
 
 const EDITABLE = ['DRAFT', 'CHANGES_REQUESTED']
 
@@ -82,6 +83,7 @@ export function KitDesignDetail() {
   const { id } = useParams()
   const { user, ready } = useAuth()
   const navigate = useNavigate()
+  const { confirm, toast } = useDialog()
   const { data, error, reload } = useResource(() => (user ? call.get(`/kit/designs/${id}`) : Promise.resolve(null)), [id, user?.id])
   const [message, setMessage] = useState('')
   const [note, setNote] = useState(null)
@@ -98,6 +100,23 @@ export function KitDesignDetail() {
 
   function edit() {
     navigate(kitPath(d.sport, d.product, d.design, d.colourway), { state: { load: d.config, accountDesignId: d.id } })
+  }
+
+  async function removeDesign() {
+    const yes = await confirm({ title: 'Delete this design?', text: `“${d.name}” and its uploaded artwork will be deleted. This can't be undone.`, confirmLabel: 'Delete design', danger: true })
+    if (!yes) return
+    try {
+      await call.del(`/kit/designs/${d.id}`)
+      toast({ title: 'Design deleted', text: `“${d.name}” has been deleted.` })
+      navigate('/account/kit')
+    } catch (err) {
+      setNote({ tone: 'error', text: err.message })
+    }
+  }
+
+  async function withdraw() {
+    const yes = await confirm({ title: 'Withdraw this request?', text: 'We will stop work on it and any open quote will be cancelled.', confirmLabel: 'Withdraw request', cancelLabel: 'Keep it', danger: true })
+    if (yes) act(() => call.post(`/kit/designs/${d.id}/withdraw`), 'Request withdrawn.')
   }
 
   async function act(fn, success) {
@@ -150,12 +169,12 @@ export function KitDesignDetail() {
                 </button>
               )}
               {d.status === 'DRAFT' && (
-                <button type="button" className="btn btn-ghost !px-4 !py-2" onClick={() => window.confirm('Delete this design?') && call.del(`/kit/designs/${d.id}`).then(() => navigate('/account/kit'))}>
+                <button type="button" className="btn btn-ghost !px-4 !py-2" onClick={removeDesign}>
                   <span>Delete</span>
                 </button>
               )}
               {!['DRAFT', 'CONVERTED', 'WITHDRAWN', 'REJECTED', 'ACCEPTED'].includes(d.status) && (
-                <button type="button" className="btn btn-ghost !px-4 !py-2" onClick={() => window.confirm('Withdraw this request? Any open quote will be cancelled.') && act(() => call.post(`/kit/designs/${d.id}/withdraw`), 'Request withdrawn.')}>
+                <button type="button" className="btn btn-ghost !px-4 !py-2" onClick={withdraw}>
                   <span>Withdraw request</span>
                 </button>
               )}

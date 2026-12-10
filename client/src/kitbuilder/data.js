@@ -13,6 +13,12 @@ export const DESIGNS = [
   { slug: 'panel', name: 'Panel', pattern: 'panels' },
   { slug: 'shoulder', name: 'Shoulder', pattern: 'shoulders' },
   { slug: 'fade', name: 'Fade', pattern: 'fade' },
+  // Cricket designs, shown only for cricket (see `designs` on the sport).
+  { slug: 'cricket-raglan', name: 'Raglan', pattern: 'raglan', only: 'cricket' },
+  { slug: 'cricket-sweep', name: 'Sweep', pattern: 'sweep', only: 'cricket' },
+  { slug: 'cricket-pace', name: 'Pace', pattern: 'pace', only: 'cricket' },
+  { slug: 'cricket-side-panel', name: 'Side Panel', pattern: 'sidePanels', only: 'cricket' },
+  { slug: 'cricket-shoulder-fade', name: 'Shoulder Fade', pattern: 'topFade', only: 'cricket' },
 ]
 
 export const COLOURWAYS = [
@@ -29,6 +35,12 @@ export const COLOURWAYS = [
   { slug: 'orange-black', name: 'Orange & Black', primary: '#ff7a00', secondary: '#0c0e12', trim: '#0c0e12' },
   { slug: 'purple-white', name: 'Purple & White', primary: '#5b2a86', secondary: '#ffffff', trim: '#ffffff' },
   { slug: 'whites-navy', name: 'Whites & Navy', primary: '#f4f1e8', secondary: '#13254a', trim: '#13254a' },
+  // Cricket colourways, shown only for cricket.
+  { slug: 'whites-green', name: 'Whites & Green', primary: '#f4f1e8', secondary: '#0f7b3f', trim: '#0f7b3f', only: 'cricket' },
+  { slug: 'whites-maroon', name: 'Whites & Maroon', primary: '#f4f1e8', secondary: '#7a1230', trim: '#7a1230', only: 'cricket' },
+  { slug: 'whites-royal', name: 'Whites & Royal', primary: '#f4f1e8', secondary: '#1f4fb8', trim: '#1f4fb8', only: 'cricket' },
+  { slug: 'navy-sky', name: 'Navy & Sky', primary: '#13254a', secondary: '#6cb4ee', trim: '#6cb4ee', only: 'cricket' },
+  { slug: 'green-gold', name: 'Green & Gold', primary: '#0f7b3f', secondary: '#ffd500', trim: '#ffd500', only: 'cricket' },
 ]
 
 // Colours offered for fine-tuning a kit, and for names and numbers.
@@ -93,13 +105,16 @@ export const SPORTS = [
   {
     slug: 'cricket',
     name: 'Cricket',
-    cover: { design: 'classic', colourway: 'royal-yellow' },
+    cover: { design: 'cricket-sweep', colourway: 'navy-sky' },
+    // Cricket kit: traditional whites with club-colour trim, or coloured shirts for limited-overs cricket.
+    designs: ['classic', 'cricket-raglan', 'cricket-sweep', 'cricket-pace', 'cricket-side-panel', 'cricket-shoulder-fade'],
+    colourways: ['whites-navy', 'whites-green', 'whites-maroon', 'whites-royal', 'navy-sky', 'royal-yellow', 'green-gold', 'maroon-sky', 'black-cyan', 'orange-black'],
     products: [
-      item('Cricket Shirt', 'polo', 'bowls-and-polo-shirts', 'Short sleeve shirt with a polo collar.'),
-      item('Cricket Sweater', 'sweater', 'hoodies-and-sweatshirts', 'Sleeveless V-neck knit with a contrast stripe at the neck and hem.'),
-      item('Cricket Pants', 'trousers', 'tracksuit-bottoms', 'Full length playing trousers with a fitted waistband.'),
-      item('Cricket Helmet', 'helmet', null, 'Batting helmet shell and peak in your club colours, with a steel face guard.', { sizes: ['Youth', 'Small', 'Medium', 'Large'] }),
-      item('Cricket Cap', 'cap', null, 'Six-panel cap with a peak in your club colours.', noSizes),
+      item('Cricket Shirt', 'polo', 'bowls-and-polo-shirts', 'Short sleeve playing shirt with a polo collar and button placket. Wear it in traditional whites or in club colours for limited-overs games.'),
+      item('Cricket Sweater', 'sweater', 'hoodies-and-sweatshirts', 'Sleeveless cable-knit V-neck with club-colour stripes at the neck and hem.', { designs: ['classic'] }),
+      item('Cricket Pants', 'trousers', 'tracksuit-bottoms', 'Full length playing trousers with a fitted waistband.', { designs: ['classic'] }),
+      item('Cricket Helmet', 'helmet', null, 'Batting helmet shell and peak in your club colours, with a steel face guard.', { sizes: ['Youth', 'Small', 'Medium', 'Large'], designs: ['classic'] }),
+      item('Cricket Cap', 'cap', null, 'Six-panel cap with a peak in your club colours.', { ...noSizes, designs: ['classic'] }),
       item('Cricket Training Top', 'longSleeve', 'long-sleeved-football-shirts', 'Long sleeve top for training and cooler days.'),
     ],
   },
@@ -210,7 +225,30 @@ export const findProduct = (sport, slug) => sport?.products.find((p) => p.slug =
 export const findDesign = (slug) => DESIGNS.find((d) => d.slug === slug)
 export const findColourway = (slug) => COLOURWAYS.find((c) => c.slug === slug)
 
+/** Designs offered for an item: its own list, its sport's list, or the standard designs. */
+export function designsFor(sport, product) {
+  const slugs = product?.designs ?? sport?.designs
+  return slugs ? slugs.map(findDesign).filter(Boolean) : DESIGNS.filter((d) => !d.only)
+}
+
+/** Colourways offered for a sport. */
+export function colourwaysFor(sport) {
+  return sport?.colourways ? sport.colourways.map(findColourway).filter(Boolean) : COLOURWAYS.filter((c) => !c.only)
+}
+
 export const kitPath = (...parts) => ['/kit-builder', ...parts.filter(Boolean)].join('/')
+
+// Categories on the first Kit Builder page. Each opens a page with its sports and items.
+export const KIT_CATEGORIES = [
+  { slug: 'team-sports', name: 'Team Sports', image: 'football', text: 'Football, rugby, cricket, hockey, netball and more.', sports: ['football', 'rugby', 'cricket', 'hockey', 'netball', 'basketball', 'american-football'] },
+  { slug: 'athletics', name: 'Athletics & Rowing', image: 'athletics', text: 'Running vests, shorts, leggings and rowing kit.', sports: ['athletics', 'rowing'] },
+  { slug: 'club-shirts', name: 'Darts & Bowls', image: 'bowls', text: 'Polo shirts for darts and bowls clubs.', sports: ['darts', 'bowls'] },
+  { slug: 'training-wear', name: 'Training Wear', image: 'training-tops', text: 'Quarter zip tops, training tops and fleeces.', sports: ['training-tops', 'fleeces'] },
+  { slug: 'hats', name: 'Hats', image: 'bobble-hats', text: 'Bobble hats and bucket hats in your colours.', sports: ['bobble-hats', 'bucket-hats'] },
+  { slug: 'accessories', name: 'Accessories', image: 'ties', text: 'Club ties, scrunchies and sliders.', sports: ['ties', 'scrunchies', 'sliders'] },
+]
+export const findCategory = (slug) => KIT_CATEGORIES.find((c) => c.slug === slug)
+export const categoryOf = (sportSlug) => KIT_CATEGORIES.find((c) => c.sports.includes(sportSlug))
 
 // Groups for the Kit Builder menu in the header.
 export const KIT_MENU = [

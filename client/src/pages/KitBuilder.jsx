@@ -1,13 +1,15 @@
 import { Fragment, Suspense, lazy, useCallback, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Check, Download, Minus, Plus, RotateCw, Save, Send, Trash2, X } from 'lucide-react'
-import { COLOURWAYS, DESIGNS, PALETTE, SPORTS, findColourway, findDesign, findProduct, findSport, kitPath } from '../kitbuilder/data.js'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Check, Download, Loader2, Minus, Plus, RotateCw, Save, Send, Trash2, X } from 'lucide-react'
+import { KIT_CATEGORIES, PALETTE, categoryOf, colourwaysFor, designsFor, findCategory, findColourway, findDesign, findProduct, findSport, kitPath } from '../kitbuilder/data.js'
 import { KitFace } from '../kitbuilder/KitRender.jsx'
 import { svgToImage } from '../kitbuilder/exportSvg.js'
 // three.js is large, so the 3D viewer loads only when the customiser opens.
 const Kit3D = lazy(() => import('../kitbuilder/Kit3D.jsx'))
 import { garmentHasSleeves, garmentTakesPrint, isLight } from '../kitbuilder/garments.js'
 import { SIZE_PRODUCTS } from '../content/sizes.js'
+import SizeChartPanel from '../components/SizeChartPanel.jsx'
+import { useDialog } from '../components/Dialogs.jsx'
 import { BUSINESS } from '../content/business.js'
 import { LOGO } from '../config.js'
 import { useSeo } from '../hooks/useSeo.js'
@@ -87,7 +89,7 @@ function KitShell({ trail, children }) {
   )
 }
 
-function KitCard({ to, kit, image, title, onClick }) {
+function KitCard({ to, kit, image, title, text, onClick }) {
   const inner = (
     <>
       {image ? (
@@ -100,7 +102,10 @@ function KitCard({ to, kit, image, title, onClick }) {
           <KitFace kit={kit} className="mx-auto aspect-[400/440] w-full max-w-60 transition-transform duration-500 ease-out-expo group-hover:scale-105" label={title} />
         </span>
       )}
-      <span className="block px-4 pb-6 pt-5 text-center text-lg">{title}</span>
+      <span className="block px-4 pb-6 pt-5 text-center text-lg">
+        {title}
+        {text && <span className="mt-1 block text-sm text-mute">{text}</span>}
+      </span>
     </>
   )
   const cls = 'group block h-full rounded-xl border border-line bg-ink transition-shadow hover:shadow-[0_8px_30px_rgba(0,0,0,0.08)] focus-visible:shadow-[0_8px_30px_rgba(0,0,0,0.12)]'
@@ -130,52 +135,78 @@ const BLACK_WHITE = { primary: '#f4f4f2', secondary: '#16171a', trim: '#16171a' 
 
 export default function KitBuilder() {
   const params = useParams()
+  const [searchParams] = useSearchParams()
   const sport = findSport(params.sport)
   const product = findProduct(sport, params.product)
   const design = findDesign(params.design)
+  // The first page shows categories; ?category=<slug> lists the sports and items in one.
+  const category = sport ? categoryOf(sport.slug) : findCategory(searchParams.get('category'))
   useSeo({
-    title: product ? `${product.name} – Kit Builder` : sport ? `${sport.name} kit – Kit Builder` : 'Kit Builder',
+    title: product ? `${product.name} – Kit Builder` : sport ? `${sport.name} kit – Kit Builder` : category ? `${category.name} – Kit Builder` : 'Kit Builder',
     description: 'Design your own team kit with the free Mako Sports Kit Builder. Choose a sport, design and colours, then add your club logo, sponsors, names and numbers.',
   })
 
   const options = useKitOptions()
   if ((params.sport && !sport) || (params.product && !product) || (params.design && !design)) return <NotFound />
 
+  const categoryPath = (c) => `/kit-builder?category=${c.slug}`
   const trail = [{ label: 'Kit Builder', to: '/kit-builder' }]
+  if (category) trail.push({ label: category.name, to: categoryPath(category) })
   if (sport) trail.push({ label: sport.name, to: kitPath(sport.slug) })
   if (product) trail.push({ label: product.name, to: kitPath(sport.slug, product.slug) })
   if (design) trail.push({ label: design.name, to: kitPath(sport.slug, product.slug, design.slug) })
-  trail.push({ label: design ? 'Select a Colourway' : product ? 'Select a Design' : sport ? 'Select a Product' : 'Select a kit' })
+  trail.push({ label: design ? 'Select a Colourway' : product ? 'Select a Design' : sport ? 'Select a Product' : category ? 'Select a Sport' : 'Select a Category' })
+  // The last crumb names the step, so drop the link that points at this same page.
+  if (!sport && category) trail.splice(1, 1, { label: category.name })
+
+  const sportCard = (s) => ({ key: s.slug, title: s.name, to: kitPath(s.slug), image: `/kit-builder/sports/${s.slug}.webp` })
+  const live = (slugs) => slugs.map(findSport).filter((s) => s && !options.off('SPORT', s.slug))
 
   // Cards for the current step.
   let cards
-  if (!sport) {
-    // Photos for each sport, from public/kit-builder/sports/<slug>.webp
-    cards = SPORTS.filter((s) => !options.off('SPORT', s.slug)).map((s) => ({ key: s.slug, title: s.name, to: kitPath(s.slug), image: `/kit-builder/sports/${s.slug}.webp` }))
+  if (!sport && !category) {
+    // Photos from public/kit-builder/sports/<slug>.webp
+    cards = KIT_CATEGORIES.filter((c) => live(c.sports).length > 0).map((c) => ({ key: c.slug, title: c.name, text: c.text, to: categoryPath(c), image: `/kit-builder/sports/${c.image}.webp` }))
     // Not custom made: ready-to-wear kit from the shop.
-    cards.push({ key: 'ready-made', title: 'Ready-made Kit', to: '/shop', image: '/kit-builder/sports/ready-made.webp' })
+    cards.push({ key: 'ready-made', title: 'Ready-made Kit', text: 'Kit in stock, ready to order now.', to: '/shop', image: '/kit-builder/sports/ready-made.webp' })
+  } else if (!sport) {
+    cards = live(category.sports).map(sportCard)
   } else if (!product) {
-    cards = sport.products.filter((p) => !options.off('PRODUCT', `${sport.slug}/${p.slug}`)).map((p) => ({ key: p.slug, title: p.name, to: kitPath(sport.slug, p.slug), kit: kitFor(p.garment, findDesign('classic'), PLAIN_WHITE) }))
+    cards = sport.products
+      .filter((p) => !options.off('PRODUCT', `${sport.slug}/${p.slug}`))
+      .map((p) => {
+        // Items with a single design (e.g. the cricket sweater) skip the design step.
+        const designs = designsFor(sport, p)
+        const only = designs.length === 1 ? designs[0] : null
+        return { key: p.slug, title: p.name, to: kitPath(sport.slug, p.slug, only?.slug), kit: kitFor(p.garment, findDesign('classic'), PLAIN_WHITE) }
+      })
   } else if (!design) {
-    cards = DESIGNS.filter((d) => !options.off('DESIGN', d.slug)).map((d) => ({ key: d.slug, title: d.name, to: kitPath(sport.slug, product.slug, d.slug), kit: kitFor(product.garment, d, BLACK_WHITE) }))
+    cards = designsFor(sport, product).filter((d) => !options.off('DESIGN', d.slug)).map((d) => ({ key: d.slug, title: d.name, to: kitPath(sport.slug, product.slug, d.slug), kit: kitFor(product.garment, d, BLACK_WHITE) }))
   } else {
-    cards = COLOURWAYS.filter((c) => !options.off('COLOURWAY', c.slug)).map((c) => ({ key: c.slug, title: `${design.name} – ${c.name}`, to: kitPath(sport.slug, product.slug, design.slug, c.slug), kit: kitFor(product.garment, design, c) }))
+    cards = colourwaysFor(sport).filter((c) => !options.off('COLOURWAY', c.slug)).map((c) => ({ key: c.slug, title: `${design.name} – ${c.name}`, to: kitPath(sport.slug, product.slug, design.slug, c.slug), kit: kitFor(product.garment, design, c) }))
   }
 
   return (
     <KitShell trail={trail}>
-      {!sport && (
+      {!sport && !category && (
         <p className="mx-auto -mt-2 mb-10 max-w-2xl text-center text-mute">
-          Choose your sport, pick a design and colourway, then add your club logo, sponsors, names and numbers. Save it to your Locker Room or send it to us for a quote.
+          Choose a category, then your sport, a design and colourway. Add your club logo, sponsors, names and numbers, then save it to your Locker Room or send it to us for a quote.
         </p>
       )}
       <CardGrid>
         {cards.map((c) => (
           <li key={c.key}>
-            <KitCard to={c.to} kit={c.kit} image={c.image} title={c.title} />
+            <KitCard to={c.to} kit={c.kit} image={c.image} title={c.title} text={c.text} />
           </li>
         ))}
       </CardGrid>
+      {category && !sport && (
+        <p className="mt-10 text-center">
+          <Link to="/kit-builder" className="inline-flex items-center gap-2 text-sm font-semibold underline hover:text-blaze">
+            <ArrowLeft size={14} /> All categories
+          </Link>
+        </p>
+      )}
     </KitShell>
   )
 }
@@ -384,6 +415,13 @@ function Customiser() {
   // Set when editing a design that's already saved to the account.
   const accountId = location.state?.accountDesignId ?? null
   const [savingAccount, setSavingAccount] = useState(false)
+  // Locker Room saving: one entry per design session, updated on later saves rather than copied.
+  const [lockerSaving, setLockerSaving] = useState(false)
+  // Blocks a second save straight away, before the button has re-rendered as disabled.
+  const lockerBusy = useRef(false)
+  const [lockerSaved, setLockerSaved] = useState(null)
+  const [lockerId, setLockerId] = useState(location.state?.lockerId ?? null)
+  const { toast } = useDialog()
   const originals = useRef(new Map())
   const productOption = sport && product ? options.get('PRODUCT', `${sport.slug}/${product.slug}`) : null
 
@@ -408,8 +446,10 @@ function Customiser() {
   const players = custom.players.filter((p) => p.name || p.number || p.size)
   const sizes = sizesFor(product)
 
+  const category = categoryOf(sport.slug)
   const trail = [
     { label: 'Kit Builder', to: '/kit-builder' },
+    ...(category ? [{ label: category.name, to: `/kit-builder?category=${category.slug}` }] : []),
     { label: sport.name, to: kitPath(sport.slug) },
     { label: product.name, to: kitPath(sport.slug, product.slug) },
     { label: design.name, to: kitPath(sport.slug, product.slug, design.slug) },
@@ -504,9 +544,17 @@ function Customiser() {
     }
   }
 
-  function save() {
+  async function save() {
+    if (lockerBusy.current) return
+    lockerBusy.current = true
+    setLockerSaving(true)
+    const snapshot = JSON.stringify(custom)
+    // A short pause so the button shows it's working; also stops double taps saving twice.
+    await new Promise((r) => setTimeout(r, 450))
+    const entries = readLocker()
+    const existing = lockerId ? entries.find((e) => e.id === lockerId) : null
     const entry = {
-      id: crypto.randomUUID(),
+      id: existing?.id ?? crypto.randomUUID(),
       title: custom.teamName.trim() ? `${custom.teamName.trim()} – ${product.name}` : designTitle,
       savedAt: new Date().toISOString(),
       sport: sport.slug,
@@ -515,8 +563,20 @@ function Customiser() {
       colourway: colourway.slug,
       custom,
     }
-    if (writeLocker([entry, ...readLocker()])) setNotice({ text: `Saved to your Locker Room on this device.`, locker: true })
-    else setNotice({ error: true, text: 'Your browser storage is full. Delete a design from your Locker Room and try again.' })
+    const ok = writeLocker([entry, ...entries.filter((e) => e.id !== entry.id)])
+    lockerBusy.current = false
+    setLockerSaving(false)
+    if (!ok) {
+      toast({ tone: 'error', title: "Couldn't save your design", text: 'Your browser storage is full. Delete a design from your Locker Room and try again.', action: { label: 'Open Locker Room', to: '/kit-builder/locker-room' } })
+      return
+    }
+    setLockerId(entry.id)
+    setLockerSaved(snapshot)
+    toast({
+      title: existing ? 'Locker Room updated' : 'Saved to your Locker Room',
+      text: `${entry.title} is saved on this device.`,
+      action: { label: 'View Locker Room', to: '/kit-builder/locker-room' },
+    })
   }
 
   async function downloadImage() {
@@ -578,6 +638,12 @@ function Customiser() {
     setAngle((a) => Math.round(a / 180) * 180)
   }
 
+  // The same design on the other items in the team kit, or the item's own design if it doesn't offer this one.
+  const teamDesign = (p) => {
+    const offered = designsFor(sport, p)
+    return offered.find((d) => d.slug === design.slug) ?? offered[0]
+  }
+
   const sleeveOptions = [
     ['none', 'None'],
     ['mako', 'Mako logo'],
@@ -620,11 +686,7 @@ function Customiser() {
                     {garmentTakesPrint(product.garment) && <li>Add your club logo, sponsors, names, numbers and initials.</li>}
                     <li>Made to order for your team. Prices on request: send us your design for a quote.</li>
                   </ul>
-                  {product.sizeGuide && (
-                    <Link to={`/size-guide/${product.sizeGuide}`} className="inline-block text-sm underline hover:text-blaze">
-                      Size Guide
-                    </Link>
-                  )}
+                  <SizeChartPanel slug={product.sizeGuide} sizes={product.sizes} />
                 </Section>
                 <Section title="Colours" defaultOpen>
                   <Swatches label="Main colour" value={custom.primary} onChange={(primary) => update({ primary })} />
@@ -634,9 +696,10 @@ function Customiser() {
                     Back to {colourway.name}
                   </button>
                 </Section>
+                {designsFor(sport, product).length > 1 && (
                 <Section title="Change design">
                   <div className="grid grid-cols-5 gap-2">
-                    {DESIGNS.map((d) => (
+                    {designsFor(sport, product).map((d) => (
                       <Link key={d.slug} to={kitPath(sport.slug, product.slug, d.slug, colourway.slug)} state={{ load: custom }} title={d.name} aria-label={`${d.name} design`} aria-current={d.slug === design.slug ? 'true' : undefined} className={cx('rounded border p-1 hover:border-bone', d.slug === design.slug ? 'border-bone' : 'border-line')}>
                         <KitFace kit={{ ...kit, pattern: d.pattern, sponsorFront: '', number: '', initials: '', logos: [], placedLogo: null }} className="aspect-[400/440] w-full" label={d.name} />
                       </Link>
@@ -644,6 +707,7 @@ function Customiser() {
                   </div>
                   <p className="text-xs text-mute">Your colours, logos and text stay the same.</p>
                 </Section>
+                )}
               </>
             )}
 
@@ -826,6 +890,7 @@ function Customiser() {
 
             {current === 'team' && (
               <div className="space-y-4">
+                <SizeChartPanel slug={product.sizeGuide} sizes={product.sizes} label="Size Guide" />
                 <p className="text-sm">Download a template to edit in Excel then upload it.</p>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={downloadTemplate} className="bg-bone px-3 py-2 text-sm font-semibold text-ink hover:bg-blaze">
@@ -896,17 +961,30 @@ function Customiser() {
 
           {/* Save, download and quote: always available */}
           <div className="mt-6 flex flex-wrap gap-2">
-            <button type="button" onClick={save} className="inline-flex items-center gap-2 bg-bone px-4 py-2.5 text-sm font-semibold text-ink hover:bg-blaze">
-              <Save size={16} /> Save to Locker Room
+            <button
+              type="button"
+              onClick={save}
+              disabled={lockerSaving || lockerSaved === JSON.stringify(custom)}
+              aria-busy={lockerSaving}
+              className="inline-flex min-w-48 items-center justify-center gap-2 bg-bone px-4 py-2.5 text-sm font-semibold text-ink hover:bg-blaze disabled:cursor-not-allowed disabled:hover:bg-bone"
+            >
+              {lockerSaving ? (
+                <>
+                  <Loader2 size={16} className="animate-spin" /> Saving…
+                </>
+              ) : lockerSaved === JSON.stringify(custom) ? (
+                <>
+                  <Check size={16} /> Saved to Locker Room
+                </>
+              ) : (
+                <>
+                  <Save size={16} /> {lockerId ? 'Save changes' : 'Save to Locker Room'}
+                </>
+              )}
             </button>
             <button type="button" onClick={downloadImage} className="inline-flex items-center gap-2 bg-bone px-4 py-2.5 text-sm font-semibold text-ink hover:bg-blaze">
               <Download size={16} /> Download image
             </button>
-            {product.sizeGuide && (
-              <Link to={`/size-guide/${product.sizeGuide}`} className="inline-flex items-center bg-bone px-4 py-2.5 text-sm font-semibold text-ink hover:bg-blaze">
-                Size Chart
-              </Link>
-            )}
             <button type="button" onClick={saveToAccount} disabled={savingAccount} className="inline-flex items-center gap-2 bg-blaze px-4 py-2.5 text-sm font-semibold text-ink hover:bg-bone disabled:opacity-60">
               <Send size={16} /> {savingAccount ? 'Saving…' : user ? (accountId ? 'Save changes & continue' : 'Save to my account & request a quote') : 'Log in to request a quote'}
             </button>
@@ -918,12 +996,7 @@ function Customiser() {
           </div>
           {notice && (
             <p role="status" className={cx('mt-3 text-sm font-semibold', notice.error ? 'text-red-600' : 'text-blaze')}>
-              {notice.text}{' '}
-              {notice.locker && (
-                <Link to="/kit-builder/locker-room" className="underline">
-                  View Locker Room
-                </Link>
-              )}
+              {notice.text}
             </p>
           )}
           <p className="mt-3 text-xs text-mute">Designs are saved in this browser, on this device only.</p>
@@ -981,13 +1054,13 @@ function Customiser() {
             {sport.products.map((p) => (
               <li key={p.slug}>
                 <Link
-                  to={kitPath(sport.slug, p.slug, design.slug, colourway.slug)}
+                  to={kitPath(sport.slug, p.slug, teamDesign(p).slug, colourway.slug)}
                   replace
                   state={{ load: custom }}
                   aria-current={p.slug === product.slug ? 'page' : undefined}
                   className={cx('block w-36 border bg-ink', p.slug === product.slug ? 'border-bone' : 'border-line hover:border-bone')}
                 >
-                  <KitFace kit={{ ...kit, garment: p.garment }} className="aspect-[400/440] w-full p-2" label={p.name} />
+                  <KitFace kit={{ ...kit, garment: p.garment, pattern: teamDesign(p).pattern }} className="aspect-[400/440] w-full p-2" label={p.name} />
                   <span className="block truncate bg-[#333] px-1.5 py-1 text-[11px] text-white">{p.name}</span>
                 </Link>
               </li>
@@ -1010,10 +1083,16 @@ export function LockerRoom() {
   useSeo({ title: 'Locker Room – Kit Builder', description: 'Your saved Mako Sports Kit Builder designs.' })
   const [entries, setEntries] = useState(readLocker)
   const navigate = useNavigate()
+  const { confirm, toast } = useDialog()
 
-  function remove(id) {
-    const next = entries.filter((e) => e.id !== id)
-    if (writeLocker(next)) setEntries(next)
+  async function remove(entry) {
+    const yes = await confirm({ title: 'Delete this design?', text: `“${entry.title}” will be removed from your Locker Room. This can't be undone.`, confirmLabel: 'Delete design', danger: true })
+    if (!yes) return
+    const next = readLocker().filter((e) => e.id !== entry.id)
+    if (writeLocker(next)) {
+      setEntries(next)
+      toast({ title: 'Design deleted', text: `“${entry.title}” was removed from your Locker Room.` })
+    }
   }
 
   const valid = entries.filter((e) => {
@@ -1041,16 +1120,16 @@ export function LockerRoom() {
             const to = kitPath(e.sport, e.product, e.design, e.colourway)
             return (
               <li key={e.id} className="flex flex-col rounded-xl border border-line">
-                <button type="button" onClick={() => navigate(to, { state: { load: e.custom } })} className="group block px-6 pt-8 text-left">
+                <button type="button" onClick={() => navigate(to, { state: { load: e.custom, lockerId: e.id } })} className="group block px-6 pt-8 text-left">
                   <KitFace kit={{ garment: product.garment, pattern: design.pattern, ...e.custom }} className="mx-auto aspect-[400/440] w-full max-w-60 transition-transform duration-500 group-hover:scale-105" label={e.title} />
                   <span className="mt-4 block text-center font-semibold group-hover:text-blaze">{e.title}</span>
                 </button>
                 <p className="mt-1 text-center text-xs text-mute">Saved {new Date(e.savedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
                 <div className="mt-auto flex justify-center gap-4 p-4 text-sm">
-                  <button type="button" onClick={() => navigate(to, { state: { load: e.custom } })} className="font-semibold underline hover:text-blaze">
+                  <button type="button" onClick={() => navigate(to, { state: { load: e.custom, lockerId: e.id } })} className="font-semibold underline hover:text-blaze">
                     Open
                   </button>
-                  <button type="button" onClick={() => remove(e.id)} className="inline-flex items-center gap-1 text-mute hover:text-red-600">
+                  <button type="button" onClick={() => remove(e)} className="inline-flex items-center gap-1 text-mute hover:text-red-600">
                     <Trash2 size={14} /> Delete
                   </button>
                 </div>
