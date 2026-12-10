@@ -97,7 +97,7 @@ function GuideChart({ guide }) {
 
       {measured ? (
         <div className="mt-3 max-h-72 overflow-auto rounded-xl border border-line">
-          <table className="w-full text-left text-xs">
+          <table className="w-full whitespace-nowrap text-left text-xs">
             <caption className="sr-only">
               {guide.name}, {RANGE_LABELS[range]} sizes, in {useInches ? 'inches' : 'centimetres'}
             </caption>
@@ -148,6 +148,7 @@ function GuideChart({ guide }) {
             <strong className="text-bone">{COLUMNS[how.b].label}:</strong> {how.bText}.
           </li>
           <li>Between sizes? Choose the larger one.</li>
+          <li>Measurements are a guide and can vary by about 2 cm.</li>
         </ul>
       )}
 

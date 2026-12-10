@@ -198,7 +198,7 @@ function ProductSizes({ slug }) {
           {measured && <SizeFinder key={`${slug}-${range}`} chart={chart} useInches={useInches} />}
         </div>
         <p className="mt-3 text-xs text-mute">
-          {useInches ? 'Inches' : 'Centimetres'}. &lsquo;To fit&rsquo; is your body measurement; &lsquo;across&rsquo; is the garment laid flat, measured from side to side.
+          {useInches ? 'Inches' : 'Centimetres'}. &lsquo;To fit&rsquo; is your body measurement; &lsquo;across&rsquo; is the garment laid flat, measured from side to side. Measurements are a guide and can vary by about 2 cm.
         </p>
       </section>
 
