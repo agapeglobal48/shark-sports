@@ -52,10 +52,29 @@ function visibleNav(can) {
   return out
 }
 
+// The menu section an admin address belongs to (e.g. /admin/orders/123 → Orders).
+const sectionFor = (pathname) => NAV.find((n) => n.to && n.to !== '/admin' && (pathname === n.to || pathname.startsWith(`${n.to}/`)))
+
+function NoAccess({ label, firstPage }) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
+      <h1 className="font-display text-3xl uppercase tracking-wide text-bone">No access</h1>
+      <p className="mx-auto mt-3 max-w-md text-sm text-mute">
+        Your staff role doesn't include {label}. Ask an admin with staff access to add it to your role if you need it.
+      </p>
+      <Link to={firstPage} className="mt-6 inline-block rounded-full bg-bone px-5 py-2 text-sm font-semibold text-ink hover:opacity-90">
+        Back to the admin
+      </Link>
+    </div>
+  )
+}
+
 export default function AdminLayout() {
   const { user, ready, isAdmin, can, logout } = useAuth()
   const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
+  const section = sectionFor(pathname)
+  const firstPage = NAV.find((n) => n.perms?.some(can))?.to ?? '/'
 
   useEffect(() => {
     document.title = 'Admin | Mako Sports'
@@ -190,7 +209,13 @@ export default function AdminLayout() {
           <main className="px-4 py-8 sm:px-6 lg:ml-64 lg:px-10 lg:py-10">
             <div className="mx-auto max-w-6xl">
               {/* Staff land on the first section they can use if they can't see the dashboard. */}
-              {pathname === '/admin' && !can('dashboard.view') ? <Navigate to={NAV.find((n) => n.perms?.some(can))?.to ?? '/'} replace /> : <Outlet />}
+              {pathname === '/admin' && !can('dashboard.view') ? (
+                <Navigate to={firstPage} replace />
+              ) : section && !section.perms.some(can) ? (
+                <NoAccess label={section.label} firstPage={firstPage} />
+              ) : (
+                <Outlet />
+              )}
             </div>
           </main>
         </div>

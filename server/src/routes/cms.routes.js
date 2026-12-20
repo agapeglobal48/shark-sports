@@ -164,9 +164,15 @@ adminCms.get('/pages/:id', param('id').isString(), validate, async (req, res) =>
   if (!page) throw new AppError(404, 'Page not found')
   res.json({ page })
 })
+// A page address the admin typed themselves must be free; one made from the title is numbered.
+async function assertSlugFree(slug, excludeId) {
+  const found = await prisma.page.findUnique({ where: { slug }, select: { id: true } })
+  if (found && found.id !== excludeId) throw new AppError(409, `Another page already uses the address /p/${slug}. Choose a different one.`)
+  return slug
+}
 adminCms.post('/pages', pageRules(false), validate, async (req, res) => {
   const data = pick(req.body, PAGE_FIELDS)
-  data.slug = await uniqueSlug('page', req.body.slug || data.title)
+  data.slug = req.body.slug ? await assertSlugFree(req.body.slug) : await uniqueSlug('page', data.title)
   if (data.status === 'PUBLISHED') data.publishedAt = new Date()
   const page = await prisma.page.create({ data })
   res.locals.createdId = page.id
@@ -174,7 +180,7 @@ adminCms.post('/pages', pageRules(false), validate, async (req, res) => {
 })
 adminCms.patch('/pages/:id', pageRules(true), validate, async (req, res) => {
   const data = pick(req.body, PAGE_FIELDS)
-  if (req.body.slug) data.slug = await uniqueSlug('page', req.body.slug, req.params.id)
+  if (req.body.slug) data.slug = await assertSlugFree(req.body.slug, req.params.id)
   if (data.status === 'PUBLISHED') {
     const current = await prisma.page.findUnique({ where: { id: req.params.id }, select: { publishedAt: true } })
     data.publishedAt = current?.publishedAt ?? new Date()

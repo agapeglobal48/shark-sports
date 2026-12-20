@@ -303,6 +303,13 @@ export async function createProduct(req, res) {
   data.colors = { create: await buildColorsCreate(data.slug, req.body.colors) }
 
   const product = await prisma.product.create({ data, include: detailInclude })
+  // Record each size's opening stock in the stock history, as adding a size later does.
+  const opening = product.colors.flatMap((c) => c.variants).filter((v) => v.stock > 0)
+  if (opening.length) {
+    await prisma.stockMovement.createMany({
+      data: opening.map((v) => ({ variantId: v.id, change: v.stock, stockAfter: v.stock, reason: 'RECEIVED', note: 'Opening stock', actorId: req.user?.id ?? null })),
+    })
+  }
   res.locals.createdId = product.id
   res.status(201).json({ product: withEffectivePrices(product) })
 }

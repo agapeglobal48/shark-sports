@@ -46,6 +46,7 @@ export const NEWSLETTER_CONSENT = 'I agree to receive emails from Mako Sports ab
 router.post(
   '/newsletter',
   limit(10),
+  optionalAuth,
   emailRule(),
   body('consent').custom((v) => v === true).withMessage('Please tick the box to agree to emails'),
   body('website').optional().isEmpty(),
@@ -57,8 +58,11 @@ router.post(
     const data = { subscribed: true, consentText: NEWSLETTER_CONSENT, consentAt: new Date(), unsubscribedAt: null, source: 'footer' }
     if (existing) await prisma.newsletterSubscriber.update({ where: { email }, data })
     else await prisma.newsletterSubscriber.create({ data: { ...data, email, token: crypto.randomBytes(24).toString('base64url') } })
-    // Keep a customer account's preference in step with the list.
-    await prisma.user.updateMany({ where: { email }, data: { marketingConsent: true, marketingConsentAt: new Date() } })
+    // Keep the account's preference in step with the list, but only when the signed-in person
+    // signed up with their own email: anyone can type any address into this form.
+    if (req.user && req.user.email === email) {
+      await prisma.user.update({ where: { id: req.user.id }, data: { marketingConsent: true, marketingConsentAt: new Date() } })
+    }
     res.status(201).json({ message: "You're subscribed. Thanks!" })
   },
 )

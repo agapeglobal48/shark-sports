@@ -296,13 +296,17 @@ router.post(
     const [order, RETURN_DAYS] = await Promise.all([ownOrder(req), returnWindow()])
     const allowed = new Map(returnableItems(order, RETURN_DAYS).map((i) => [i.orderItemId, i.quantity]))
     if (allowed.size === 0) throw new AppError(400, RETURN_DAYS ? `This order can't be returned online (more than ${RETURN_DAYS} days, or not yet sent). Please contact us.` : "This order can't be returned online yet. Please contact us.")
-    for (const i of req.body.items) {
-      if (!allowed.has(i.orderItemId)) throw new AppError(400, 'One of the items can no longer be returned')
-      if (i.quantity > allowed.get(i.orderItemId)) throw new AppError(400, `You can return at most ${allowed.get(i.orderItemId)} of one of the items`)
+    // Add up repeats of the same item, so listing it twice can't get past the limit.
+    const wanted = new Map()
+    for (const i of req.body.items) wanted.set(i.orderItemId, (wanted.get(i.orderItemId) ?? 0) + i.quantity)
+    for (const [orderItemId, quantity] of wanted) {
+      if (!allowed.has(orderItemId)) throw new AppError(400, 'One of the items can no longer be returned')
+      if (quantity > allowed.get(orderItemId)) throw new AppError(400, `You can return at most ${allowed.get(orderItemId)} of one of the items`)
     }
+    const items = [...wanted].map(([orderItemId, quantity]) => ({ orderItemId, quantity }))
     const ret = await withReference('RT', (reference) =>
       prisma.returnRequest.create({
-        data: { reference, orderId: order.id, userId: req.user.id, type: req.body.type, reason: req.body.reason, details: req.body.details || null, items: req.body.items },
+        data: { reference, orderId: order.id, userId: req.user.id, type: req.body.type, reason: req.body.reason, details: req.body.details || null, items },
       }),
     )
     await returnUpdated(ret, order.email ?? req.user.email)

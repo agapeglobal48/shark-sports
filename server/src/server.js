@@ -31,6 +31,19 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), stri
 
 app.use(express.json({ limit: '1mb' }))
 app.use(cookieParser())
+
+// The database can't store the "null" character (\0), so a request containing one would fail
+// with a 500. Turn it away up front with a plain 400.
+const hasNul = (v, depth = 0) => {
+  if (typeof v === 'string') return v.includes('\0')
+  if (!v || typeof v !== 'object' || depth > 20) return false
+  return Object.entries(v).some(([k, x]) => k.includes('\0') || hasNul(x, depth + 1))
+}
+app.use((req, res, next) => {
+  if (/%00/.test(req.originalUrl) || hasNul(req.query) || hasNul(req.body)) return res.status(400).json({ message: 'Invalid characters in the request' })
+  next()
+})
+
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'))
 
 app.get('/api/health', (req, res) => {
